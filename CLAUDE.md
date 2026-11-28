@@ -38,8 +38,11 @@ Leaflet), which shows it and sends commands back.
 ## Checking
 
 ```bash
-python -m pytest mod/tests companion/tests tests
+uv run --python 3.13 --no-project --with-requirements requirements-dev.txt python -m pytest mod/tests companion/tests tests
 ```
+
+- Python comes from uv only (no system Python). The launch configs run
+  through `uv run` too.
 
 - `tests/test_golden.py` pins every message a viewer gets from the Solek
   replay (`fixtures/golden_viewer.ndjson`); `GOLDEN_UPDATE=1` rewrites it,
@@ -51,7 +54,8 @@ python -m pytest mod/tests companion/tests tests
 - Live checks need the game: list them in the spec's Live check section
   for Vincent to run; never tick them yourself.
 - During a live check the game runs on this PC: run
-  `python scripts/livewatch.py` in the background (the mod's log lines,
+  `uv run --python 3.13 --no-project --with-requirements requirements.txt python scripts/livewatch.py`
+  in the background (the mod's log lines,
   acks and cab changes) and the `live` launch config (port 8125) to press
   the dashboard's buttons; Vincent sets up each rig and says what the game
   showed. Read the files, never guess.

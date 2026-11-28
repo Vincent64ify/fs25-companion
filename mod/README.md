@@ -15,7 +15,7 @@ frame, and the `contracts` topic too after a contract's command
 ## Install
 
 ```bash
-python scripts/build_mod.py --install   # builds dist/FS25_Companion.zip and copies it to mods/
+uvpy scripts/build_mod.py --install   # builds dist/FS25_Companion.zip and copies it to mods/ (uvpy: main README)
 ```
 
 Or zip the contents of this folder yourself (`modDesc.xml` at the zip root)
@@ -100,7 +100,7 @@ unchanged; describe the new one in `web/src/types.js`.
 
 ```bash
 lua mod/tests/run.lua           # any Lua 5.1+
-python -m pytest mod/tests      # same suite through lupa
+uv run --python 3.13 --no-project --with-requirements requirements-dev.txt python -m pytest mod/tests   # same suite through lupa
 ```
 
 ## Game API names

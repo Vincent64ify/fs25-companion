@@ -7,16 +7,16 @@ on Windows and macOS ([spec 0006](../specs/0006-one-local-process.md)).
 
 ## Run
 
-From the repository root:
+From the repository root, with the `uvpy` shorthand from the
+[main README](../README.md#run-it) (or `python` where the requirements are
+installed):
 
 ```bash
-pip install -r requirements.txt
-
 # open http://localhost:8123, or the LAN address it prints
-python -m companion
+uvpy -m companion
 
 # no game: replay a recording (any OS)
-python -m companion --replay fixtures/solek_v1.ndjson --loop
+uvpy -m companion --replay fixtures/solek_v1.ndjson --loop
 ```
 
 Options: `--profile-dir` or `--stream` to skip the profile folder search,
@@ -69,12 +69,12 @@ paths.py       finds the FS25 profile folder and the cache folder
   covers (from `hello.ingameMap`), in the cache under `<mapId>/<hash>/`.
   The server serves them at `/api/maps/<mapId>/<hash>/<name>` and tells
   the viewers (`map_assets`). Debug one map with
-  `python -m companion.map_assets --map-id FS25_Solek.SampleModMap`.
+  `uvpy -m companion.map_assets --map-id FS25_Solek.SampleModMap`.
 
 ## Tests
 
 ```bash
-python -m pytest companion/tests tests
+uv run --python 3.13 --no-project --with-requirements requirements-dev.txt python -m pytest companion/tests tests
 ```
 
 `tests/test_golden.py` pins every message a viewer gets from the Solek

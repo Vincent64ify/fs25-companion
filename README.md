@@ -56,20 +56,31 @@ works the same on Windows and macOS and never blocks the game. More in
 
 ## Run it
 
-Requirements: Python 3.12+, and FS25 on Windows or macOS.
+Requirements: [uv](https://docs.astral.sh/uv/) (it fetches its own Python
+3.13 and the packages, and leaves the system Python alone), and FS25 on
+Windows or macOS. Install uv with `winget install astral-sh.uv` on Windows
+or `brew install uv` on macOS.
 
 ```bash
-pip install -r requirements.txt
+# every command runs through uv; this alias keeps them short
+#   PowerShell: function uvpy { uv run --python 3.13 --no-project --with-requirements requirements.txt python @args }
+#   bash/zsh:   alias uvpy='uv run --python 3.13 --no-project --with-requirements requirements.txt python'
+# put it in your shell profile ($PROFILE in PowerShell). A new Windows PC
+# won't load the profile until: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+# run it from the repository root: it reads requirements.txt from there
 
 # install the mod into FS25's mods/ folder, then enable it in the savegame
-python scripts/build_mod.py --install
+uvpy scripts/build_mod.py --install
 
 # start the companion, then open http://localhost:8123
-python -m companion
+uvpy -m companion
 
 # no game? replay a recording instead
-python -m companion --replay fixtures/solek_v1.ndjson --loop
+uvpy -m companion --replay fixtures/solek_v1.ndjson --loop
 ```
+
+Without uv, any Python 3.12+ works: `pip install -r requirements.txt`, then
+the same commands with `python`.
 
 The game and the companion can start in any order. Details:
 [mod](mod/README.md), [companion](companion/README.md).
@@ -82,10 +93,8 @@ FS25 mod folders:
 ## Development
 
 ```bash
-pip install -r requirements-dev.txt
-
 # all tests: the mod (through lupa), the companion, the golden replay
-python -m pytest mod/tests companion/tests tests
+uv run --python 3.13 --no-project --with-requirements requirements-dev.txt python -m pytest mod/tests companion/tests tests
 
 # the dashboard's tests: open http://localhost:8123/test.html (all green)
 ```
