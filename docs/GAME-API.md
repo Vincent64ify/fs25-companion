@@ -799,6 +799,15 @@ as confirmed: a wrong guess leaves the value out. Some have run live for
 weeks without anyone writing it down; they stay here until a live check
 says so.
 
+- **A combine's trailers and pipe (spec 0023, mod 0.24.0):** not yet
+  live-checked. The pipe's target: `spec_pipe.nearestObjectInTriggers`
+  (its `objectId`, through `NetworkUtil.getObject`), else Dischargeable's
+  `getDischargeTargetObject(spec_dischargeable.currentDischargeNode)`;
+  without either name, under the pipe is a trailer within 4 m with the pipe
+  out. `getDischargeState()` on a combine (verified on trailers). The
+  crop's fill type with the tank empty: `getFillTypeByFruitTypeIndex`'s
+  `index`. All through `Api.pipeTarget` and the vehicles collector's
+  guards; the details are in [spec 0023](../specs/0023-experimental-theme-harvester.md).
 - **macOS:** nothing here has been seen on a Mac.
 - **Env:** the weather (`getWeatherTypeAtTime`, the temperatures) and each
   farm's money (`g_farmManager`).

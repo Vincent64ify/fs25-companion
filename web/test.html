@@ -4749,6 +4749,345 @@ stTap(pvQ(".st-open"));
 check("gps set up: Close, the last preview dropped (another field's never shows on the next open)", [pvQ(".st-open").textContent,
   pvQ(".st-tag").hidden, st.setupOf(pvS).open, pvS.get("steering_preview")], ["Set up", true, false, undefined]);
 
+// --- Experimental theme: the theme (specs/0023-experimental-theme-harvester.md) ----------------
+
+const xpTheme = (await import("./src/themes/experimental/theme.js")).default;
+const xpRound = (/** @type {number} */ v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
+check("experimental: the registry lists it after New Holland style, valid, its label and note", [
+  THEMES.map((t) => t.id), checkTheme(xpTheme), xpTheme.label, xpTheme.note, xpTheme.palettes],
+  [["newholland", "experimental"], [], "Experimental", "Raw cockpit look, designed from a blank slate", ["day", "night"]]);
+check("experimental: the URL override loads it, a saved choice too, night when asked", [
+  chooseTheme("?theme=experimental", {}).theme.id, chooseTheme("?theme=experimental", {}).palette,
+  chooseTheme("", { theme: "experimental", palette: "night" }).palette, chooseTheme("?theme=experimental&palette=night", {}).palette],
+  ["experimental", "day", "night", "night"]);
+// both palettes set every token the theme's own CSS uses
+const xpCss = await (await fetch("src/themes/experimental/theme.css")).text();
+const xpBlock = (/** @type {RegExp} */ re) => (xpCss.match(re)?.[1] || "");
+const xpTokens = (/** @type {string} */ block) => [...block.matchAll(/(--x-[a-z-]+)\s*:/g)].map((m) => m[1]);
+const xpDayBlock = xpBlock(/^:root \{([\s\S]*?)^\}/m);
+const xpNightBlock = xpBlock(/^:root\[data-palette="night"\] \{([\s\S]*?)^\}/m);
+const xpDay = xpTokens(xpDayBlock);
+const xpNight = xpTokens(xpNightBlock);
+const xpUsed = [...new Set([...xpCss.matchAll(/var\((--x-[a-z-]+)/g)].map((m) => m[1]))];
+const xpDerived = ["--x-faint", "--x-sans", "--x-mono"];
+check("experimental: the day palette sets every token used, the night one every colour, as the spec's table", [
+  xpUsed.filter((t) => !xpDay.includes(t)), xpDay.filter((t) => !xpDerived.includes(t) && !xpNight.includes(t)),
+  xpNight.length, xpDayBlock.includes("--x-ground: #dde3e7"), xpNightBlock.includes("--x-magenta: #ff57d9")],
+  [[], [], 15, true, true]);
+const xpFonts = await Promise.all(["b612-latin-400-normal", "b612-latin-700-normal", "b612-mono-latin-400-normal",
+  "b612-mono-latin-700-normal"].map(async (f) => (await fetch(`vendor/fonts/${f}.woff2`, { method: "HEAD" })).ok));
+check("experimental: B612 and B612 Mono self-hosted, Latin, 400 and 700",
+  [xpCss.includes('@import url("../../../vendor/fonts/b612.css")'), xpFonts], [true, [true, true, true, true]]);
+
+// the theme drawn: every screen but the Harvester page shows the note, with the chrome around it
+const xpStore = createStore();
+const xpApp = document.createElement("div");
+const xpUi = renderTheme(xpTheme, xpApp, xpStore, createMapFrame(xpStore));
+const xpPick0 = xpApp.querySelectorAll(".tab")[1]?.querySelector(".tab-pick")?.textContent;
+const xpNotes = xpTheme.screens.map((s) => s.id).map((id) => {
+  xpUi.showScreen?.(id);
+  const el = /** @type {HTMLElement} */ (xpApp.querySelector(`.screen[data-screen="${id}"]`));
+  const note = el.querySelector(".not-designed");
+  return [id, note ? [note.querySelector("h2")?.textContent, note.querySelector(".not-designed-words")?.textContent,
+    note.querySelector(".not-designed-back")?.textContent] : el.querySelector(".harvest-deck") ? "deck" : "?",
+  !!el.querySelector(".control-column"), !(/** @type {HTMLElement} */ (xpApp.querySelector(`.tab-readout[data-screen="${id}"]`))).hidden];
+});
+const xpBack = "Settings › Theme switches back to New Holland style";
+const xpWords = "Not designed yet in this theme";
+check("experimental: every screen but the Harvester page shows the note, the column and the readout beside it", xpNotes, [
+  ["map", ["Map", xpWords, xpBack], true, true], ["vehicle", ["Tractor", xpWords, xpBack], true, true],
+  ["loader", ["Loader", xpWords, xpBack], true, true], ["harvester", "deck", true, true],
+  ["gps", ["GPS", xpWords, xpBack], true, true], ["contracts", ["Contracts", xpWords, xpBack], true, true]]);
+xpUi.showScreen?.("map");
+const xpTabs = [...xpApp.querySelectorAll(".tab")];
+const xpFull = /** @type {HTMLElement|null} */ (xpApp.querySelector(".status-end .fullscreen-button"));
+check("experimental: the chrome: the status strip, tabs in words (Vehicle ▾ with its page), no icon on a key or tab", [
+  !!xpApp.querySelector(".status-bar .status-centre"), xpTabs.map((t) => t.querySelector(".tab-label")?.textContent),
+  xpPick0, !!xpTabs[1].querySelector(".tab-more"),
+  xpApp.querySelectorAll(".tab .icon, .control-column .icon").length, xpApp.querySelector(".status-start .alerts")?.textContent,
+  xpApp.querySelector(".status-end .conn-lamp")?.textContent, xpFull?.hidden || /^(Full screen|Install)$/.test(xpFull?.textContent || ""),
+  xpApp.querySelectorAll(".status-end .weather-now .icon").length],
+  [true, ["Map", "Vehicle", "GPS", "Contracts"], "Tractor", true, 0, "No alerts", "Offline", true, 0]);
+xpUi.showScreen?.("harvester");
+check("experimental: the Vehicle tab names the page it shows", xpTabs[1].querySelector(".tab-pick")?.textContent, "Harvester");
+const xpKeys = [...xpApp.querySelectorAll('.screen[data-screen="map"] .control-column .control')];
+const xpKeyText = () => xpKeys.map((k) => [k.querySelector(".control-label")?.textContent, k.querySelector(".control-value")?.textContent]);
+check("experimental: the column: LIGHTS and DRIVE, words only, '–' while they can't act", [
+  [...xpApp.querySelectorAll('.screen[data-screen="map"] .control-group-label')].map((l) => l.textContent), xpKeyText()],
+  [["Lights", "Drive"], [["Lights", "–"], ["Hi beam", "–"], ["Beacon", "–"], ["Hazard", "–"], ["Turn L", "–"], ["Turn R", "–"],
+    ["Cruise−", "–"], ["Cruise+", "–"], ["Cruise", "–"], ["Engine", "–"], ["AI worker", "–"], ["Attach", "–"]]]);
+xpStore.set("cab", { inVehicle: true, engineOn: true, lights: { on: true, high: false, beacon: true, hazard: false, left: false, right: false,
+  stage: 1, stages: 3 }, cruise: { state: "off", speed: 15 }, attachable: true,
+  steering: { mode: "steeringAssist", state: "steering", canSteer: true } });
+xpStore.set("vehicles", { controlledId: 1, vehicles: [{ id: 1, name: "Tractor" }] });
+check("experimental: the column's state words: On, Off, the light's stage, the cruise speed, momentary keys their name alone, "
+  + "Steer in Steering Assist mode", [xpKeyText(), xpKeys.map((k) => k.getAttribute("data-state"))],
+  [[["Lights", "On 1/3"], ["Hi beam", "Off"], ["Beacon", "On"], ["Hazard", "Off"], ["Turn L", "Off"], ["Turn R", "Off"],
+    ["Cruise−", ""], ["Cruise+", ""], ["Cruise", "Off 15"], ["Engine", "On"], ["Steer", "On"], ["Attach", ""]],
+  ["on", "off", "on", "off", "off", "off", "off", "off", "off", "on", "on", "off"]]);
+// New Holland style unchanged: its column keeps its icons, its tabs their icon and one label
+const xpNhApp = document.createElement("div");
+const xpNhStore = createStore();
+renderTheme(THEMES[0], xpNhApp, xpNhStore, createMapFrame(xpNhStore));
+check("experimental: New Holland style unchanged: icons on its keys and tabs, no state words, no page name apart", [
+  xpNhApp.querySelectorAll(".control-column .control .icon").length > 0, xpNhApp.querySelectorAll(".tab .icon").length,
+  xpNhApp.querySelector('.control-column [data-control="lights"] .control-value')?.textContent, xpNhApp.querySelectorAll(".tab-pick").length,
+  xpNhApp.querySelector('.tab[data-screen="vehicle"] .tab-label')?.textContent],
+  [true, 4, "", 0, "Vehicle"]);
+
+// --- Experimental theme: the harvest forecast (specs/0023, data/harvestForecast.js) --------------------
+
+const hf = await import("./src/data/harvestForecast.js");
+const { lengthOf: hfLength } = await import("./src/data/gps.js");
+const hfTank = (/** @type {number} */ level, extra = {}) => ({ level, capacity: 9000, fillType: "wheat", ...extra });
+check("harvest forecast: time to full at the rate, to the fill limit; none while it doesn't fill; to empty", [
+  hf.timeToFull(hfTank(6000), 600), hf.timeToFull(hfTank(6000, { limit: 8000 }), 600), hf.timeToFull(hfTank(6000), undefined),
+  hf.timeToFull(hfTank(6000), -300), hf.timeToEmpty(hfTank(4800), -3600), hf.timeToEmpty(hfTank(4800), 600), hf.clockText(190),
+  hf.clockText(59.6)], [300, 200, undefined, undefined, 80, undefined, "3:10", "1:00"]);
+check("harvest forecast: Full's band from the last minute's rates (fastest first), none without", [
+  hf.fullBand(hfTank(6000), [500, 750]), hf.fullBand(hfTank(6000), [750, 500]), hf.fullBand(hfTank(6000), undefined)],
+  [[240, 360], [240, 360], undefined]);
+const hfTicks = (/** @type {any[]} */ list) => list.map((t) => [t.min, xpRound(t.pct)]);
+check("harvest forecast: minute ticks: filling, the levels 1, 2 … min before full above the level now; emptying, 1, 2 … min "
+  + "from now above empty", [hfTicks(hf.minuteTicks(hfTank(6000), 1000)), hfTicks(hf.minuteTicks(hfTank(4800), -3600)),
+  hfTicks(hf.minuteTicks(hfTank(6000, { limit: 8000 }), 1000)), hf.minuteTicks(hfTank(6000), undefined)],
+  [[[1, 88.9], [2, 77.8]], [[1, 13.3]], [[1, 77.8]], []]);
+check("harvest forecast: the call point at 80 % of the stop, its time, passed (0), not filling", [
+  hf.callPoint(hfTank(6000), 600), hf.callPoint(hfTank(7500), 600), hf.callPoint(hfTank(6000), undefined),
+  xpRound(hf.callPoint(hfTank(5000, { limit: 8000 }), 600).pct)],
+  [{ pct: 80, seconds: 120 }, { pct: 80, seconds: 0 }, { pct: 80, seconds: undefined }, 71.1]);
+// a course: lane 1 west to east (0,0 → 400,0), lane 2 back (400,6 → 0,6), then a round
+const hfCourse = /** @type {any} */ ({ key: 5, width: 6, boundary: [-10, -10, 410, -10, 410, 20, -10, 20], done: [],
+  segments: [{ i: 1, lane: 1, pts: [0, 0, 200, 0, 400, 0] }, { i: 2, lane: 2, pts: [0, 6, 400, 6] },
+    { i: 3, round: 1, pts: [-5, -5, 405, -5, 405, 15, -5, 15] }], current: { i: 1, left: true } });
+const hfRig = { x: 100, z: 0, heading: 90 };
+const hfPath = /** @type {any} */ (hf.pathAhead(hfCourse, hfRig));
+const hfAt = (/** @type {number} */ m) => hf.pointAlong(hfPath.pts, m)?.map((v) => xpRound(v));
+check("harvest forecast: lane end from the course, the path: this lane, the turn, the next lane from its near end", [
+  xpRound(hfPath.laneEnd), hfPath.stop, hfPath.pts.slice(0, 4), hfPath.pts.slice(-4), hfAt(0), hfAt(300),
+  xpRound(hf.laneAhead(hfCourse, { x: 350, z: 0.5, heading: 90 })?.metres ?? -1), hf.laneAhead(hfCourse, { x: 100, z: 50, heading: 90 })],
+  [300, "lane", [100, 0, 200, 0], [400, 6, 0, 6], [100, 0], [400, 0], 50, undefined]);
+// "full" after the turn: 300 m to the lane's end, the half circle (≈ 9.4 m), then 50 m back along lane 2
+const hfTurn = hfLength(hfPath.pts) - 300 - 400;
+check("harvest forecast: the 'full' point after a turn into the next lane; past the path's end, none", [
+  xpRound(hfTurn), hfAt(300 + hfTurn + 50), hf.pointAlong(hfPath.pts, 2000), hfAt(300 + hfTurn / 2)?.[0]],
+  [9.4, [350, 6], undefined, 403]);
+const hfBack = /** @type {any} */ (hf.pathAhead({ ...hfCourse, current: { i: 2, left: true } }, { x: 100, z: 6, heading: 270 }));
+check("harvest forecast: the other way along a lane; the path stops at a round, or at the course's end", [
+  xpRound(hfBack.laneEnd), hfBack.stop, hf.pathAhead({ ...hfCourse, segments: hfCourse.segments.slice(0, 1) }, hfRig)?.stop],
+  [100, "round", "end"]);
+const hfSquare = [-100, -100, 100, -100, 100, 100, -100, 100];
+check("harvest forecast: the edge straight ahead without a course", [hf.edgeAhead(hfSquare, { x: 0, z: 0, heading: 90 }),
+  hf.edgeAhead(hfSquare, { x: 0, z: 50, heading: 0 }), xpRound(/** @type {number} */ (hf.edgeAhead(hfSquare, { x: 0, z: 0, heading: 45 })))],
+  [100, 150, 141.4]);
+const hfTrl = (/** @type {number} */ level, extra = {}) => ({ level, capacity: 20000, fillType: "wheat", ...extra });
+const hfRoom = (/** @type {any} */ r) => [xpRound(r.free), xpRound(r.tanks, 2), r.minutes === undefined ? undefined : xpRound(r.minutes)];
+check("harvest forecast: room in tanks and minutes, to the trailer's fill limit; the whole tank fits or not", [
+  hfRoom(hf.roomOf(hfTrl(7000), hfTank(6000), 650)), hfRoom(hf.roomOf(hfTrl(7000, { limit: 16000 }), hfTank(6000), undefined)),
+  hfRoom(hf.roomOf(hfTrl(20000), hfTank(6000), 650)), hf.fitsTank(hfTrl(7000), hfTank(6000)).fits,
+  xpRound(hf.fitsTank(hfTrl(7000), hfTank(6000)).spare, 2), hf.fitsTank(hfTrl(17000), hfTank(6000)).fits],
+  [[13000, 1.44, 20], [9000, 1, undefined], [0, 0, 0], true, 0.78, false]);
+check("harvest forecast: the timeline's √time scale", [hf.timelineAt(0), hf.timelineAt(180), hf.timelineAt(720), hf.timelineAt(2000)],
+  [0, 0.5, 1, 1]);
+const { rateRange } = await import("./src/data/rates.js");
+const hfSamples = Array.from({ length: 121 }, (_, k) => ({ t: k * 500, level: 1000 + (k < 60 ? 5 * k : 300 + 7.5 * (k - 60)) }));
+const hfRange = /** @type {[number, number]} */ (rateRange(hfSamples, 9000));
+check("harvest forecast: the last minute's rates: lowest and highest stretch of 20 s (600 and 900 L/min here); none too short",
+  [xpRound(hfRange[0]), xpRound(hfRange[1]), rateRange(hfSamples.slice(0, 20), 9000)], [600, 900, undefined]);
+
+// --- Experimental theme: the Harvester page's map (specs/0023, widgets/harvestDeck.js) ----------------------
+
+const hd = await import("./src/widgets/harvestDeck.js");
+// a course whose lanes run at 37° (x towards z): turned "lanes across", each lane level on screen
+const hdRad = (37 * Math.PI) / 180;
+const hd37 = (/** @type {number} */ x, /** @type {number} */ z) => [x * Math.cos(hdRad) - z * Math.sin(hdRad), x * Math.sin(hdRad) + z * Math.cos(hdRad)];
+const hdLane = (/** @type {number} */ n) => [...hd37(0, 6 * n), ...hd37(300, 6 * n)];
+const hdCourse37 = /** @type {any} */ ({ key: 9, width: 6, boundary: [...hd37(-5, -5), ...hd37(305, -5), ...hd37(305, 65), ...hd37(-5, 65)],
+  done: [], segments: Array.from({ length: 10 }, (_, k) => ({ i: k + 1, lane: k + 1, pts: hdLane(k) })), current: { i: 4, left: true } });
+const hdA = hd.lanesAngle(hdCourse37);
+const hdField = hd.fieldView(hdCourse37.boundary, hdA, 628, 384);
+const hdEnds = [hdLane(3).slice(0, 2), hdLane(3).slice(2)].map(([x, z]) => hd.toScreen(hdField, x, z).map((v) => xpRound(v)));
+check("harvest deck map: lanes across for a course at 37°: the lanes level, along the box's long side; north up without lanes", [
+  xpRound((hdA * 180) / Math.PI), hdEnds[0][1] === hdEnds[1][1], hdEnds[1][0] > hdEnds[0][0], hd.lanesAngle(undefined)], [37, true, true, 0]);
+const hdCorners = [0, 2, 4, 6].map((i) => hd.toScreen(hdField, hdCourse37.boundary[i], hdCourse37.boundary[i + 1]));
+const hdXs = hdCorners.map((p) => p[0]), hdYs = hdCorners.map((p) => p[1]);
+check("harvest deck map: Field fits the whole field with a 14 px margin, centred", [
+  xpRound(Math.min(...hdXs)), xpRound(Math.max(...hdXs)), xpRound(Math.min(...hdYs) + Math.max(...hdYs))], [14, 614, 384]);
+const hdClose = hd.closeView({ x: 0, z: 0, heading: 90 }, 0, 6, 594, 384, 1);
+const hdNarrow = hd.closeView({ x: 0, z: 0, heading: 270 }, 0, 3, 594, 384, -1);
+check("harvest deck map: Close at 13 lanes across the short side, never under 45 m, the rig a third in from where it came", [
+  xpRound(384 / hdClose.k), xpRound(384 / hdNarrow.k), hd.toScreen(hdClose, 0, 0).map((v) => xpRound(v)),
+  hd.toScreen(hdNarrow, 0, 0).map((v) => xpRound(v)), hd.sideOf({ x: 0, z: 0, heading: 90 }, 0), hd.sideOf({ x: 0, z: 0, heading: 0 }, 0)],
+  [78, 45, [198, 192], [396, 192], 1, undefined]);
+// Auto on the course along x (hfCourse), lanes 5 px in Field
+const hdAuto = hd.createDeckAuto();
+const hdFeed = (/** @type {any} */ course, /** @type {any} */ rig, /** @type {number} */ now, extra = {}) =>
+  hdAuto.feed({ course, rig, lanePx: 5, unloading: false, now, ...extra });
+const hdOn = (/** @type {number} */ i) => ({ ...hfCourse, current: { i, left: true } });
+check("harvest deck map: Auto: Field mid-lane, Close in the last 40 m and through the turn, back once settled 3 s on the next; "
+  + "Close while a trailer is under the pipe; never with wide lanes, on a round, or without a course", [
+  hdFeed(hdOn(1), { x: 100, z: 0, heading: 90 }, 0),
+  hdFeed(hdOn(1), { x: 365, z: 0, heading: 90 }, 1000),
+  hdFeed(hdOn(1), { x: 404, z: 3, heading: 0 }, 2000),
+  hdFeed(hdOn(2), { x: 380, z: 6, heading: 270 }, 3000),
+  hdFeed(hdOn(2), { x: 350, z: 6, heading: 270 }, 5000),
+  hdFeed(hdOn(2), { x: 330, z: 6, heading: 270 }, 6100),
+  hdFeed(hdOn(1), { x: 100, z: 0, heading: 90 }, 7000, { unloading: true }),
+  hdFeed(hdOn(1), { x: 100, z: 0, heading: 90 }, 7500, { lanePx: 20 }),
+  hdFeed(hdOn(3), { x: 100, z: -5, heading: 90 }, 8000),
+  hd.createDeckAuto().feed({ course: undefined, rig: hfRig, lanePx: 5, unloading: true, now: 0 })],
+  [false, true, true, true, true, false, true, false, false, false]);
+check("harvest deck map: a mark off the map is pinned 18 px in from its edge, with the way to it", [
+  hd.pinToEdge(700, 100, 600, 384), hd.pinToEdge(300, -40, 600, 384), hd.pinToEdge(300, 100, 600, 384)],
+  [{ x: 582, y: 100, pinned: true, dx: 1, dy: 0 }, { x: 300, y: 18, pinned: true, dx: 0, dy: -1 }, { x: 300, y: 100, pinned: false, dx: 0, dy: 0 }]);
+const [hdRx, hdRz] = hd37(150, 18);
+const hdRuler = hd.rulerLanes(hdCourse37, hd.closeView({ x: hdRx, z: hdRz, heading: 127 }, hdA, 6, 594, 384, 1), 384);
+check("harvest deck map: the ruler numbers each lane in view, in order down the box, yours (4) marked", [hdRuler.map((l) => l.n),
+  hdRuler.filter((l) => l.current).map((l) => l.n), hdRuler.every((l, k, a) => k === 0 || l.y > a[k - 1].y)],
+  [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [4], true]);
+
+// the map in the page: the combine on lane 1, no course first (north up), then the course
+const hdStore = createStore();
+/** @type {((w: number, h: number) => void)[]} */
+const hdSizes = [];
+const hdRates = { rate: () => 650, range: () => [600, 700], rising: () => true };
+const hdKept = new Map();
+const hdSent = [];
+const hdDeck = hd.harvestDeck(hdStore, /** @type {any} */ ({ rates: hdRates, now: () => 0,
+  send: async (/** @type {string} */ a, /** @type {any} */ v) => { hdSent.push([a, v]); return { ok: true }; },
+  storage: { getItem: (/** @type {string} */ k) => hdKept.get(k) ?? null, setItem: (/** @type {string} */ k, /** @type {string} */ v) => hdKept.set(k, v) },
+  watchSize: (/** @type {Element} */ _el, /** @type {any} */ cb) => hdSizes.push(cb),
+  coverage: { trails: () => [], percent: () => 31, version: () => 0, points: () => 0 } }));
+const hdQ = (/** @type {string} */ s) => /** @type {HTMLElement} */ (hdDeck.querySelector(s));
+const hdCab = (/** @type {any} */ o = {}) => ({ ...harvCab(o), steering: o.steering });
+const hdSteer = { mode: "steeringAssist", state: "steering", canSteer: true, courseKey: 5 };
+const hdVehicles = (/** @type {any} */ o = {}) => {
+  const base = harvVehicles({ level: o.level ?? 6000, speed: o.speed ?? 7.2 });
+  Object.assign(base.vehicles[0], { x: o.x ?? 100, z: o.z ?? 0, heading: o.heading ?? 90,
+    harvest: o.harvest ?? { trailers: [], pipe: { over: false, discharging: false } } });
+  base.vehicles.push(...(o.others || []));
+  return base;
+};
+hdStore.set("field_outlines", { fields: [{ id: 23, points: hfCourse.boundary }] });
+hdStore.set("cab", hdCab());
+hdStore.set("vehicles", hdVehicles());
+hdSizes[0](628, 384);
+hdSizes[1](700, 50);
+check("harvest deck map: north up without a course: the field fitted, the frame says so, the line ahead stops at the edge", [
+  hdQ(".hd-tag").textContent, hdQ(".hd-orient").textContent, /^matrix\(1\.4\d*, -?0, 0, 1\.4/.test(hdQ(".hd-world").style.transform),
+  hdQ(".hd-path").getAttribute("points"), hdDeck.querySelectorAll(".hd-mark-edge").length, hdQ('.hd-top-box[data-box="steer"]').textContent,
+  hdQ('.hd-top-box[data-box="field"]').textContent, hdQ(".hd-marks").dataset.full],
+  ["Auto · Field", "North up", true, "100,0 410,0", 1, "No course", "Fld 23≈ 31 %", ""]);
+hdStore.set("cab", hdCab({ steering: hdSteer }));
+hdStore.set("steering_course", hfCourse);
+check("harvest deck map: lanes across with a course: the path through the turn, 'full' on it; no words on the map itself", [
+  hdQ(".hd-orient").textContent, hdDeck.querySelectorAll(".hd-map text").length, hdQ('.hd-top-box[data-box="steer"]').textContent,
+  hdQ(".hd-ruler").hidden, hdQ(".hd-path").getAttribute("points")?.split(" ").length, hdQ(".hd-marks").dataset.full,
+  hdDeck.querySelectorAll(".hd-mark-call").length],
+  ["Lanes across", 0, "SALane 1/2", true, 14, "on", 1]);
+hdQ('.hd-view-key[data-value="close"]').click();
+check("harvest deck map: Close by hand: the ruler on the ahead side with the lanes in view, yours boxed; kept in the browser", [
+  hdQ(".hd-tag").textContent, hdQ(".hd-ruler").hidden, hdQ(".hd-ruler").dataset.side,
+  [...hdDeck.querySelectorAll(".hd-ruler span")].map((s) => [s.textContent, /** @type {HTMLElement} */ (s).dataset.current || ""]),
+  hdKept.get("fs25companion.harvestView"), hdDeck.querySelectorAll(".hd-map text").length, xpRound(384 / hd.closeView(hfRig, 0, 6, 594, 384, 1).k)],
+  ["Close", false, "right", [["1", "true"], ["2", ""]], "close", 0, 78]);
+hdQ('.hd-view-key[data-value="auto"]').click();
+hdStore.set("vehicles", hdVehicles({ x: 380, level: 7000 }));
+check("harvest deck map: Auto at the lane's end goes Close by itself; 'full' off the map pinned to its edge", [
+  hdQ(".hd-tag").textContent, hdQ(".hd-marks").dataset.full, hdDeck.querySelectorAll(".hd-mark-full").length], ["Auto · Close", "pinned", 2]);
+hdStore.set("vehicles", hdVehicles({ x: 380, level: 7000, speed: 0.2 }));
+check("harvest deck map: no path while the combine stands", [hdQ(".hd-path").getAttribute("points"), hdQ(".hd-marks").innerHTML], ["", ""]);
+
+// --- Experimental theme: the Harvester page's panels (specs/0023, widgets/harvestDeck.js) --------------------
+
+const hdNames = (/** @type {any} */ list) => (/** @type {any} */ id) => list[id];
+const hdTrl = (/** @type {number} */ id, /** @type {number} */ distance, /** @type {number} */ level, underPipe = false) =>
+  ({ id, distance, fills: [{ unit: 1, level, capacity: 20000, fillType: level > 0 ? "wheat" : undefined }], underPipe });
+const hdPanel = (/** @type {any} */ o) => hd.trailerPanel({ names: hdNames({ 40: { name: "Fliegl ASW 271", x: 100, z: -8 },
+  41: { name: "Hawe SUW 5000", x: 100, z: 200 } }), tank: hfTank(6000), perMin: 650, unloading: false, pipeOut: false, crop: "wheat",
+  boundary: hfCourse.boundary, ...o });
+const hdPanelWords = (/** @type {any} */ p) => [p.state, p.where, p.name, xpRound(p.pct), p.bracket && [xpRound(p.bracket.from), xpRound(p.bracket.to),
+  p.bracket.label], [p.room.big, p.room.unit, p.room.sub, p.room.tone], p.pipe.text, p.also.map((/** @type {any} */ a) => [a.name, a.line])];
+check("harvest deck panels: the trailer alongside: its fill, one tankful on its scale, room in tanks and minutes", hdPanelWords(hdPanel({
+  harvest: { trailers: [hdTrl(40, 9, 7000)], pipe: { over: false, discharging: false } } })),
+  ["alongside", "Alongside · 9 m", "Fliegl ASW 271", 35, [35, 80, "1 tank"], ["1.4", "tanks of room", "≈ 20 min of crop", "green"],
+    "Pipe in · not over it", []]);
+check("harvest deck panels: a trailer at the field's edge, the next one under Also in reach", hdPanelWords(hdPanel({
+  harvest: { trailers: [hdTrl(41, 180, 0), hdTrl(40, 210, 7000)], pipe: { over: false, discharging: false } } })),
+  ["away", "At the edge · 180 m", "Hawe SUW 5000", 0, [0, 45, "1 tank"], ["2.2", "tanks of room", "≈ 31 min of crop", "green"],
+    "Pipe in · not over it", [["Fliegl ASW 271", "210 m · 35 %"]]]);
+check("harvest deck panels: unloading: under the pipe, this tank on its scale, it fits with some spare, the pipe flowing", hdPanelWords(hdPanel({
+  harvest: { trailers: [hdTrl(40, 4, 7000, true)], pipe: { over: true, discharging: true } }, tank: hfTank(4800), perMin: -3600,
+  unloading: true, pipeOut: true })),
+  ["under", "Under pipe · 4 m", "Fliegl ASW 271", 35, [35, 59, "This tank"], ["Fits", "the whole tank", "0.9 tank spare after", "green"],
+    "Pipe over it · flowing", []]);
+check("harvest deck panels: unloading into a trailer with too little room: full first, in amber",
+  hdPanelWords(hdPanel({ harvest: { trailers: [hdTrl(40, 4, 17000, true)], pipe: { over: true, discharging: true } }, tank: hfTank(4800),
+    perMin: -3600, unloading: true, pipeOut: true })).slice(5, 6), [["Full", "Trailer full first", "0.2 tank stays in the combine", "amber"]]);
+check("harvest deck panels: none in reach: amber, call one now, nothing that takes the crop", hdPanelWords(hdPanel({
+  harvest: { trailers: [], pipe: { over: false, discharging: false } } })),
+  ["none", "None ≤ 300 m", "Call one now", 0, undefined, ["0", "trailers in reach", "nothing that takes wheat within 300 m", "amber"],
+    "Pipe in · not over it", []]);
+check("harvest deck panels: the pipe line's three texts", [hd.pipeLine(false, false, false), hd.pipeLine(true, true, true),
+  hd.pipeLine(true, false, false)], [{ text: "Pipe in · not over it", tone: "" }, { text: "Pipe over it · flowing", tone: "green" },
+  { text: "Pipe out · no trailer under it", tone: "amber" }]);
+const hdMarks = (/** @type {any} */ t) => [t.marks.map((/** @type {any} */ m) => [m.id, m.label, m.tone]), t.bar && [t.bar.to, t.bar.label,
+  t.bar.tone, t.bar.dashed, t.bar.arrow], t.stops && [t.stops.from, t.stops.label]];
+check("harvest deck panels: the timeline: Call, Lane end, Full in its band; the trailer's room past 12 min", hdMarks(hd.timelineOf({
+  call: 17, callPassed: false, inReach: true, laneEnd: 70, edge: undefined, full: 190, band: [175, 205], empty: undefined,
+  room: { seconds: 1440, label: "Trlr room · 24 min of crop" } })),
+  [[["call", "Call 0:17", "cyan"], ["laneEnd", "Lane end 1:10", "ink"], ["full", "Full 3:10", "magenta"]],
+    [720, "Trlr room · 24 min of crop", "green", false, true], undefined]);
+check("harvest deck panels: the timeline with none in reach: Call now, then harvest stops at Full", hdMarks(hd.timelineOf({
+  call: 0, callPassed: true, inReach: false, laneEnd: undefined, edge: 53, full: 155, band: undefined, empty: undefined, room: undefined })),
+  [[["call", "Call now", "amber"], ["edge", "Edge 0:53", "ink"], ["full", "Full 2:35", "magenta"]], [155, "No trailer ≤ 300 m", "amber", true, false],
+    [155, "Tank full · harvest stops"]]);
+check("harvest deck panels: the timeline unloading: Empty, then Lane end", hdMarks(hd.timelineOf({ call: undefined, callPassed: false,
+  inReach: true, laneEnd: 180, edge: undefined, full: undefined, band: undefined, empty: 80, room: { seconds: 80, label: "After this tank" } }))[0],
+  [["empty", "Empty 1:20", "green"], ["laneEnd", "Lane end 3:00", "ink"]]);
+check("harvest deck panels: a label that would reach the next mark (or the end) sits on its left",
+  hf.labelSides([{ x: 0, w: 69 }, { x: 190, w: 130 }, { x: 325, w: 86 }, { x: 650, w: 86 }], 700), ["right", "left", "right", "left"]);
+
+// the panels in the page (the deck above, on lane 1 with the course)
+hdStore.set("vehicles", hdVehicles({ harvest: { trailers: [hdTrl(40, 9, 7000)], pipe: { over: false, discharging: false } },
+  others: [{ id: 40, name: "Fliegl ASW 271", x: 100, z: -8 }] }));
+check("harvest deck panels: in the page: the tank's time to full and rate, the trailer alongside, the timeline's marks", [
+  hdQ(".hd-tank-label").textContent, hdQ(".hd-tank-time").textContent, hdQ(".hd-tank-detail").textContent, hdQ(".hd-tank-rate").textContent,
+  hdQ(".hd-tank").dataset.warn, hdQ(".hd-trl-where").textContent, hdQ(".hd-room-big").textContent, hdQ(".hd-trl-pipe").textContent,
+  [...hdDeck.querySelectorAll(".hd-mark")].map((m) => /** @type {HTMLElement} */ (m).dataset.mark), hdQ(".hd-rig").dataset.home,
+  hdQ('.hd-top-box[data-box="job"]').textContent],
+  ["Time to full", "5:05", "65 % · 6.0 kL", "+650 L/min", "false", "Alongside · 9 m", "1.4", "Pipe in · not over it",
+    ["call", "laneEnd", "full"], "trailer", "HarvWheat"]);
+const hdWrong = () => ["thresher", "header", "pipe", "fold", "straw"].map((id) =>
+  /** @type {HTMLElement|null} */ (hdDeck.querySelector(`.hd-keys [data-tile="${id}"]`))?.dataset.wrong);
+const hdKeyWords = () => [...hdDeck.querySelectorAll(".hd-keys .control:not([hidden])")].map((k) =>
+  [k.querySelector(".control-label")?.textContent, k.querySelector(".control-value")?.textContent]);
+check("harvest deck panels: the machine's keys in words, none wrong while harvesting with the pipe in",
+  [hdKeyWords(), hdWrong(), hdDeck.querySelectorAll(".hd-keys .icon").length],
+  [[["Thresher", "On"], ["Header", "Lowered"], ["Pipe", "In"], ["Fold", "Unfolded"]], ["false", "false", "false", "false", "false"], 0]);
+hdStore.set("cab", hdCab({ steering: hdSteer, pipeOut: true }));
+const hdPipeOut = hdWrong();
+const hdPipeLine = hdQ(".hd-trl-pipe").textContent;
+hdStore.set("vehicles", hdVehicles({ harvest: { trailers: [hdTrl(40, 4, 7000, true)], pipe: { over: true, discharging: true } },
+  others: [{ id: 40, name: "Fliegl ASW 271", x: 100, z: -6 }] }));
+const hdUnloading = [hdWrong(), hdQ('.hd-top-box[data-box="job"]').textContent, hdQ(".hd-trl-pipe").textContent, hdQ(".hd-rig").dataset.pipe,
+  hdQ(".hd-tag").textContent];
+hdStore.set("cab", hdCab({ steering: hdSteer, lowered: false }));
+hdStore.set("vehicles", hdVehicles());
+check("harvest deck panels: a key's wrong state: the pipe out with no trailer under it; out while unloading is normal; "
+  + "the header raised while threshing on the move", [hdPipeOut, hdPipeLine, hdUnloading, hdWrong()],
+  [["false", "false", "true", "false", "false"], "Pipe out · no trailer under it",
+    [["false", "false", "false", "false", "false"], "Unload", "Pipe over it · flowing", "over", "Auto · Close"],
+    ["false", "true", "false", "false", "false"]]);
+hdQ('.hd-keys [data-tile="pipe"]').dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+check("harvest deck panels: a key sends what the Harvester screen's tile sends", hdSent.slice(-1), [["tool.pipe", 1]]);
+const hdSpeed = hd.harvestSpeed(hdStore);
+const hdSpeedText = () => [hdSpeed.textContent, hdSpeed.dataset.level];
+const hdSpeedAt = hdSpeedText();
+hdStore.set("vehicles", hdVehicles({ speed: 11.3 }));
+check("harvest deck panels: the readout's speed with the header's limit in cyan; amber over it", [hdSpeedAt, hdSpeedText()],
+  [["km/h7.2≤ 10", undefined], ["km/h11.3≤ 10", "warn"]]);
+
 // --- icons (ui/icons.js) --------------------------------------------------------
 
 const { ICON_GROUPS, hasIcon, icon } = await import("./src/ui/icons.js");

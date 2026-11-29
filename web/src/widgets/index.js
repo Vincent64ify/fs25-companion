@@ -13,6 +13,8 @@ import { fullscreen } from "./screen.js";
 import { contractsScreen } from "./contractsScreen.js";
 import { gpsScreen } from "./gpsScreen.js";
 import { steeringSettings } from "./steeringSettings.js";
+import { harvestDeck, harvestSpeed } from "./harvestDeck.js";
+import { notDesigned } from "./notDesigned.js";
 
 /** @type {Record<string, import("./widget.js").CreateWidget>} */
 export const WIDGETS = {
@@ -36,6 +38,10 @@ export const WIDGETS = {
   contractsScreen,
   gpsScreen,
   steeringSettings,
+  // the experimental theme (specs/0023)
+  harvestDeck,
+  harvestSpeed,
+  notDesigned,
 };
 
 /**

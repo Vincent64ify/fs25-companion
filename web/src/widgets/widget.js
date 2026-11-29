@@ -15,6 +15,8 @@ import { icon } from "../ui/icons.js";
  * @property {string} [variant] the markup to use; each widget has a default
  * @property {"hide"|"dash"} [whenMissing] default "hide"
  * @property {string} [id] id of the returned element
+ * @property {string} [screen] the name of the screen it's on ("Map"; the
+ *   renderer's, for a note about the screen, specs/0023)
  */
 
 /** @typedef {(store: Store, opts?: WidgetOptions) => HTMLElement} CreateWidget */
@@ -37,6 +39,9 @@ import { icon } from "../ui/icons.js";
  * @property {string} [note] under the number in the condition variant, in place of a bar
  * @property {string} [readoutUnit] the readout variant's unit where the plain one wouldn't say
  *   what the number is ("% wear" in the bottom bar, specs/0013)
+ * @property {string} [short] the box variant's label where the plain one is long ("Temp")
+ * @property {boolean} [boxUnit] the box variant's label is the unit, over the number alone
+ *   ("KM/H" over "7.2")
  */
 
 /** The unit's element, marked so a unit that follows the settings can change. */
@@ -97,6 +102,15 @@ const VARIANTS = {
     else root.append(h("small", { text: def.label }), value);
     return [root, value];
   },
+  // a small label over the value, in a box of a row (the experimental
+  // theme's readout, specs/0023): "FUEL" over "64%", "KM/H" over "7"
+  box(def) {
+    const value = h("b", { className: "widget-value" });
+    const label = def.boxUnit ? unitEl("small", def.unit || "") : h("small", { text: def.short ?? def.label });
+    const root = h("span", { className: "widget-box" }, label, value);
+    root.title = def.label;
+    return [root, value];
+  },
   // a condition tile (Vehicle screen): icon badge and label, the number with
   // its unit and detail, then a bar or a note
   condition(def) {
@@ -129,7 +143,8 @@ export function valueWidget(def, defaultVariant = "row") {
     const [root, value] = make(unitOf ? { ...def, unit: unitOf(store) } : /** @type {any} */ (def));
     if (opts.id) root.id = opts.id;
     const unitEls = unitOf ? [...root.querySelectorAll("[data-unit]")] : [];
-    const asNumber = NUMBER_VARIANTS.has(variant);
+    // the box variant shows the number alone where its label is the unit
+    const asNumber = NUMBER_VARIANTS.has(variant) || (variant === "box" && def.boxUnit === true);
     const bar = /** @type {HTMLElement|null} */ (root.querySelector(".widget-meter > span"));
     const fill = def.bar || def.meter;
     const detail = /** @type {HTMLElement|null} */ (root.querySelector(".widget-detail"));

@@ -8,14 +8,19 @@ import { icon } from "../ui/icons.js";
 
 const STALE_MS = 5000;
 
+// the lamp variant's word for each kind (specs/0023)
+const LAMP_WORDS = /** @type {Record<string, string>} */ ({ connected: "Live", waiting: "Waiting", disconnected: "Offline" });
+
 /**
  * Live, waiting or offline; rechecked every second, since "waiting for
  * game" means no data arrived for a while. Variant "dot": a status dot
- * before the text, which starts with a capital ("Live").
+ * before the text, which starts with a capital ("Live"); "lamp": a square
+ * lamp before one word, Live, Waiting or Offline (the experimental theme).
  * @type {import("./widget.js").CreateWidget}
  */
 export function connection(store, opts = {}) {
-  const dot = opts.variant === "dot";
+  const lamp = opts.variant === "lamp";
+  const dot = opts.variant === "dot" || lamp;
   const label = h("span");
   const pill = dot
     ? h("div", { className: "conn disconnected" }, h("span", { className: "conn-dot" }), label)
@@ -23,9 +28,10 @@ export function connection(store, opts = {}) {
   if (opts.id) pill.id = opts.id;
   const render = () => {
     const { text, kind } = connectionStatus(store.get("connection"), Date.now() - store.lastTopicAt(), STALE_MS);
-    if (dot) label.textContent = text[0].toUpperCase() + text.slice(1);
+    if (lamp) label.textContent = LAMP_WORDS[kind] || text;
+    else if (dot) label.textContent = text[0].toUpperCase() + text.slice(1);
     else pill.textContent = text;
-    pill.className = "conn " + kind;
+    pill.className = "conn " + kind + (lamp ? " conn-lamp" : "");
   };
   store.subscribe("connection", render);
   store.subscribe("hello", render);
@@ -50,11 +56,13 @@ export function protocolError(store, opts = {}) {
 
 /**
  * Alert chips (low fuel or DEF, hot engine, worn): selectors.js alerts(), worst
- * first. Hidden while there are none.
+ * first. Hidden while there are none. Variant "words": the chips without
+ * icons, and "No alerts" while there are none (the experimental theme).
  * @type {import("./widget.js").CreateWidget}
  */
 export function alerts(store, opts = {}) {
-  const root = h("div", { className: "alerts", hidden: true });
+  const words = opts.variant === "words";
+  const root = h("div", { className: "alerts", hidden: !words });
   root.setAttribute("role", "status");
   if (opts.id) root.id = opts.id;
   let last = "";
@@ -63,9 +71,13 @@ export function alerts(store, opts = {}) {
     const key = JSON.stringify(list);
     if (key === last) return;
     last = key;
-    root.hidden = list.length === 0;
+    root.hidden = list.length === 0 && !words;
+    if (words && !list.length) {
+      root.replaceChildren(h("span", { className: "alerts-none", text: "No alerts" }));
+      return;
+    }
     root.replaceChildren(...list.map((a) => {
-      const chip = h("span", { className: "alert-chip" }, icon(a.icon), h("span", { text: a.text }));
+      const chip = h("span", { className: "alert-chip" }, ...(words ? [] : [icon(a.icon)]), h("span", { text: a.text }));
       chip.dataset.level = a.level;
       return chip;
     }));

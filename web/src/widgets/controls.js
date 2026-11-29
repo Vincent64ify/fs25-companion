@@ -48,9 +48,14 @@ import { h } from "../ui/dom.js";
  *   default the control's own state), at most ms (ui/control.js)
  * @property {(v: any, cab: any, units: import("../data/units.js").Units, store: Store) => string|undefined} [value]
  *   a value line under the label
- * @property {(v: any, cab: any) => {label: string, icon?: string}|undefined} [labels]
+ * @property {(v: any, cab: any) => {label: string, icon?: string, short?: string}|undefined} [labels]
  *   the label (and icon) for the game's state: what a tap will do, as the
- *   game's help names it ("Raise" while lowered)
+ *   game's help names it ("Raise" while lowered); short: a key with words
+ *   only ("Steer")
+ * @property {string} [short] the label on a key with words only, where the
+ *   plain one doesn't fit (the experimental theme's column, specs/0023: "Hi beam")
+ * @property {boolean} [momentary] a key with words only shows its name
+ *   alone, no on or off (Cruise −, Cruise +, Attach)
  * @property {boolean} [labelsAlways] labels sets the label while unavailable
  *   too (the Drive group's AI worker / Steering, specs/0020)
  * @property {(v: any, cab: any) => string} [actionOf] the action a tap sends
@@ -326,7 +331,7 @@ const steppers = new WeakMap();
 export const CONTROLS = {
   lights: { label: "Lights", icon: "lights", read: light("on"), action: "lights.set", dots: lightStageDots,
     send: nextLightStage },
-  highBeam: { label: "High beam", icon: "highBeam", read: light("high"), action: "highBeam.set", send: flip(light("high")) },
+  highBeam: { label: "High beam", short: "Hi beam", icon: "highBeam", read: light("high"), action: "highBeam.set", send: flip(light("high")) },
   beacon: { label: "Beacon", icon: "beacon", read: light("beacon"), action: "beacon.set", send: flip(light("beacon")) },
   hazard: { label: "Hazard", icon: "hazard", tint: "alarm", read: light("hazard"), action: "hazard.set",
     send: flip(light("hazard")) },
@@ -346,9 +351,9 @@ export const CONTROLS = {
     return c ? c.state !== "off" : undefined;
   }, send: (v, cab) => ({ value: CONTROLS.cruise.read(v, cab) ? 0 : 1 }), value: cruiseSetSpeed },
   // held: the set speed down or up, a step per tick; never "on"
-  cruiseDown: { label: "Cruise −", icon: "cruiseDown", action: "cruise.set", hold: -1,
+  cruiseDown: { label: "Cruise −", short: "Cruise−", icon: "cruiseDown", action: "cruise.set", hold: -1, momentary: true,
     read: (v, cab) => (CONTROLS.cruise.read(v, cab) === undefined ? undefined : false) },
-  cruiseUp: { label: "Cruise +", icon: "cruiseUp", action: "cruise.set", hold: 1,
+  cruiseUp: { label: "Cruise +", short: "Cruise+", icon: "cruiseUp", action: "cruise.set", hold: 1, momentary: true,
     read: (v, cab) => (CONTROLS.cruise.read(v, cab) === undefined ? undefined : false) },
   // specs/0020: the button's job follows the vehicle's AI mode. AI worker
   // mode (and without Steering Assist): the AI worker, as today. Steering
@@ -362,7 +367,7 @@ export const CONTROLS = {
       if (s) return s.state === "steering" ? true : s.canSteer ? false : undefined;
       return either(v, cab, (src) => (cab ? bool(src.aiActive) : src.isAI === true));
     },
-    labels: (v, cab) => (steeringAssist(cab) ? { label: "Steering", icon: STEERING.icon }
+    labels: (v, cab) => (steeringAssist(cab) ? { label: "Steering", icon: STEERING.icon, short: "Steer" }
       : { label: "AI worker", icon: "aiWorker" }),
     labelsAlways: true,
     send: (v, cab) => ({ value: CONTROLS.aiWorker.read(v, cab) ? 0 : 1 }) },
@@ -395,7 +400,7 @@ export const CONTROLS = {
   // attaches that; pending until what's attached changes, "Failed" if
   // nothing did in 1.5 s or nothing was in reach after all. Never detaches:
   // that's each card's Detach.
-  attach: { label: "Attach", icon: "hitch", action: "hitch.toggle",
+  attach: { label: "Attach", icon: "hitch", action: "hitch.toggle", momentary: true,
     read: (v, cab) => (cab?.inVehicle && cab.attachable === true ? false : undefined),
     settle: { ms: 1500, key: attachedSet, fail: true } },
   // a status, not a button: unavailable without an implement that has a PTO
@@ -460,6 +465,8 @@ export const CONTROLS = {
  * @property {(v: any, cab: any) => string} state "On", "In", "Swath"
  * @property {false} [lit]
  * @property {(v: any, cab: any) => boolean} [shown] hidden when false
+ * @property {(v: any, cab: any) => string} [words] the state on a key with
+ *   words only, where it says it otherwise ("Lowered", specs/0023)
  */
 
 /** @type {Record<string, TileDef>} */
@@ -475,7 +482,8 @@ export const TILES = {
   straw: { control: "straw", caption: "Straw", lit: false, shown: (v, cab) => !!strawKey.tool(cab),
     state: (v, cab) => (strawKey.tool(cab)?.straw?.swath ? "Swath" : "Chop") },
   header: { control: "implementLowered", caption: "Header", icon: "hitchDown",
-    state: (v, cab) => (toolFor("lower")(v, cab)?.lowered ? "Down" : "Up") },
+    state: (v, cab) => (toolFor("lower")(v, cab)?.lowered ? "Down" : "Up"),
+    words: (v, cab) => (toolFor("lower")(v, cab)?.lowered ? "Lowered" : "Raised") },
   fold: { control: "fold", caption: "Fold", lit: false, shown: (v, cab) => toolFor("fold")(v, cab)?.foldable === true,
     state: (v, cab) => {
       const i = toolFor("fold")(v, cab);
@@ -497,18 +505,27 @@ const pressOf = (def, store, send) => () => {
 };
 
 /**
+ * How keys look: `words` for keys with words only, the name over the state,
+ * no icon (the experimental theme, specs/0023); `wrong` marks a key whose
+ * state is wrong for the moment (data-wrong: the pipe out with no trailer
+ * under it).
+ * @typedef {{words?: boolean, wrong?: (id: string, v: any, cab: any) => boolean}} KeyLook
+ */
+
+/**
  * State tiles, kept up to date: one tap sends the control's action.
  * @param {string[]} ids in TILES
  * @param {Store} store
  * @param {Send} [send]
+ * @param {KeyLook} [look]
  */
-export function controlTiles(ids, store, send = sendCommand) {
+export function controlTiles(ids, store, send = sendCommand, look = {}) {
   const items = ids.map((id) => {
     const tile = TILES[id];
     if (!tile) throw new Error(`no tile "${id}"`);
     const def = CONTROLS[tile.control];
     const press = def.action ? pressOf(def, store, send) : undefined;
-    const ui = createControl({ label: tile.caption, icon: tile.icon || def.icon }, press);
+    const ui = createControl({ label: tile.caption, icon: look.words ? undefined : tile.icon || def.icon }, press);
     ui.el.classList.add("control-tile");
     ui.el.dataset.tile = id;
     return { tile, def, ui };
@@ -524,8 +541,9 @@ export function controlTiles(ids, store, send = sendCommand) {
       if (!ui.el.hidden) shown += 1;
       const on = def.read(v, cab);
       const moving = on !== undefined && def.moving?.(v, cab) === true;
-      ui.setValue(on === undefined ? "–" : tile.state(v, cab));
+      ui.setValue(on === undefined ? "–" : (look.words && tile.words ? tile.words : tile.state)(v, cab));
       ui.set(on === undefined ? "unavailable" : moving ? "pending" : on && tile.lit !== false ? "on" : "off");
+      if (look.wrong) ui.el.dataset.wrong = String(on !== undefined && look.wrong(ui.el.dataset.tile || "", v, cab));
     }
     el.dataset.count = String(shown);
   };
@@ -541,12 +559,30 @@ export function controlTiles(ids, store, send = sendCommand) {
  */
 
 /**
+ * A key with words only: its state under its name. "On" or "Off" (with the
+ * lights' stage, "On 2/3", or the number of its value, "On 15"), nothing on
+ * a momentary key, "–" while it can't act.
+ * @param {ControlDef} def @param {boolean|undefined} on @param {any} v @param {any} cab @param {Store} store
+ */
+export function stateWord(def, on, v, cab, store) {
+  if (on === undefined) return "–";
+  if (def.momentary) return "";
+  let word = on ? "On" : "Off";
+  const dots = on && def.dots ? def.dots(v, cab) : undefined;
+  if (dots) word += ` ${dots.lit}/${dots.count}`;
+  const value = def.value ? def.value(v, cab, unitsOf(store), store) : undefined;
+  if (value) word += ` ${value.split(" ")[0]}`;
+  return word;
+}
+
+/**
  * One labelled group of controls, kept up to date.
  * @param {ControlGroup} group
  * @param {Store} store
  * @param {Send} [send]
+ * @param {KeyLook} [look] words: keys with words only (no icon, no dots, the state in words)
  */
-export function controlGroup(group, store, send = sendCommand) {
+export function controlGroup(group, store, send = sendCommand, look = {}) {
   let stepper = steppers.get(store);
   if (!stepper && group.controls.some((id) => CONTROLS[id]?.hold)) {
     stepper = cruiseStepper(store, send);
@@ -578,7 +614,8 @@ export function controlGroup(group, store, send = sendCommand) {
       hold.end = () => { if (down) { down = false; end(); } };
     }
     const press = action && !hold ? pressOf(def, store, send) : undefined;
-    const ui = createControl(def, press, settle, hold);
+    const ui = createControl(look.words ? { ...def, icon: undefined, label: def.short ?? def.label } : def,
+      press, settle, hold);
     // the theme can size one by its data-control
     ui.el.dataset.control = id;
     return { def, ui };
@@ -591,13 +628,14 @@ export function controlGroup(group, store, send = sendCommand) {
     const cab = cabOf(store);
     for (const { def, ui } of items) {
       const on = def.read(v, cab);
-      if (def.dots) ui.setDots(on === undefined ? undefined : def.dots(v, cab));
+      if (look.words) ui.setValue(stateWord(def, on, v, cab, store));
+      else if (def.dots) ui.setDots(on === undefined ? undefined : def.dots(v, cab));
       const moving = on !== undefined && (def.moving ? def.moving(v, cab) === true
         : def === CONTROLS.cruise ? store.get("cruiseTarget") !== undefined : false);
-      if (def.value) ui.setValue(on === undefined ? undefined : def.value(v, cab, unitsOf(store), store));
+      if (def.value && !look.words) ui.setValue(on === undefined ? undefined : def.value(v, cab, unitsOf(store), store));
       if (def.labels && (on !== undefined || def.labelsAlways)) {
         const l = def.labels(v, cab);
-        if (l) ui.setLabel(l.label, l.icon);
+        if (l) ui.setLabel(look.words ? l.short ?? l.label : l.label, l.icon);
       }
       ui.set(on === undefined ? "unavailable" : moving ? "pending" : on ? "on" : "off");
     }

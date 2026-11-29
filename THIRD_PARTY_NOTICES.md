@@ -10,6 +10,8 @@ licences.
   `web/vendor/leaflet/LICENSE`.
 - **Archivo** font (`web/vendor/fonts/`): SIL Open Font License 1.1, see
   `web/vendor/fonts/OFL.txt`.
+- **B612** and **B612 Mono** fonts (`web/vendor/fonts/`, the experimental
+  theme's): SIL Open Font License 1.1, see `web/vendor/fonts/OFL-B612.txt`.
 
 ## Credited
 

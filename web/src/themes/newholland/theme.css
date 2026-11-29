@@ -1213,6 +1213,15 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .theme-thumb[data-thumb="newholland"] > span:nth-child(4) { left: 102px; top: 15px; width: 13px; height: 14px; background: #FFFFFF; }
 .theme-thumb[data-thumb="newholland"] > span:nth-child(5) { left: 86px; top: 32px; width: 29px; height: 14px; background: linear-gradient(90deg, #FFFFFF 0 13px, transparent 13px 16px, #0C4DB8 16px); }
 .theme-thumb[data-thumb="newholland"] > span:nth-child(6) { inset: auto 0 0; height: 10px; border-radius: 0; background: linear-gradient(90deg, #FFFFFF 0 5px, #0C2D6B 5px 27px, #FFFFFF 27px); }
+/* the experimental theme's card (specs/0023): its chrome, the tank, the map, the trailer, the column */
+.theme-thumb[data-thumb="experimental"] { background: #dde3e7; border-radius: 0; }
+.theme-thumb[data-thumb="experimental"] > span { border-radius: 0; }
+.theme-thumb[data-thumb="experimental"] > span:nth-child(1) { inset: 0 0 auto; height: 9px; background: #cfd6db; border-bottom: 1.5px solid #29323a; }
+.theme-thumb[data-thumb="experimental"] > span:nth-child(2) { left: 5px; top: 14px; width: 14px; height: 48px; background: linear-gradient(transparent 40%, #b8c7d3 40%); border: 1.5px solid #29323a; }
+.theme-thumb[data-thumb="experimental"] > span:nth-child(3) { left: 24px; top: 14px; width: 50px; height: 48px; background: #eef0e4; border: 1.5px solid #29323a; }
+.theme-thumb[data-thumb="experimental"] > span:nth-child(4) { left: 79px; top: 14px; width: 16px; height: 48px; border: 1.5px solid #29323a; }
+.theme-thumb[data-thumb="experimental"] > span:nth-child(5) { left: 100px; top: 14px; width: 15px; height: 48px; background: repeating-linear-gradient(#c9d1d7 0 8px, #29323a 8px 9.5px); }
+.theme-thumb[data-thumb="experimental"] > span:nth-child(6) { inset: auto 0 0; height: 9px; background: #cfd6db; border-top: 1.5px solid #29323a; }
 
 .palette-switch {
   display: grid;

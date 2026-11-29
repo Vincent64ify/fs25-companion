@@ -98,7 +98,8 @@
  *   ({name?, depth, lowered, turnedOn, wear?, pto?, hitch? (0 raised .. 1
  *   lowered; absent: a fixed joint), fills}[]; Lua writes an empty one as
  *   []); workWidth, workSpans and spraySpans as a tool's, when the
- *   vehicle works the ground itself (a self-propelled sprayer, mod 0.20.2).
+ *   vehicle works the ground itself (a self-propelled sprayer, mod 0.20.2);
+ *   harvest (VehicleHarvest) on a combine (mod 0.24.0, specs/0023).
  * An AI worker's vehicle carries ai {job?, description?, helper?}.
  * @typedef {Pose & {
  *   id: number|string, name?: string, typeName?: string, farmId?: number,
@@ -120,6 +121,26 @@
  * @property {string} [fillTitle]
  * @property {boolean} [maxReached]
  * @property {number} [limit]
+ */
+
+/**
+ * The controlled vehicle's `harvest` while it is a combine (specs/0023,
+ * mod 0.24.0; absent on any other vehicle): up to three of the farm's
+ * vehicles within 300 m whose fill units take the tank's crop, nearest
+ * first (their pose and name are the vehicles topic's, by id), and the
+ * pipe: over a vehicle that takes the crop now, discharging while crop
+ * flows.
+ * @typedef {Object} VehicleHarvest
+ * @property {HarvestTrailer[]} trailers
+ * @property {{over: boolean, discharging: boolean}} pipe
+ */
+
+/**
+ * @typedef {Object} HarvestTrailer
+ * @property {number|string} id the vehicles topic's
+ * @property {number} distance metres from the combine
+ * @property {FillLevel[]} fills its units that take the crop, as a vehicle's own
+ * @property {boolean} underPipe the pipe pours into it (the pipe out)
  */
 
 /**

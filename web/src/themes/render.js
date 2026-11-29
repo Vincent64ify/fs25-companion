@@ -84,7 +84,10 @@ export const COUNTS = {
  * @property {string} [note] under the label ("Not affiliated with ...")
  * @property {string[]} palettes "day", "night"; empty: one look only
  * @property {string} css the theme's stylesheet, from index.html
- * @property {{status?: StatusBar, values?: string[], controls?: ControlGroup[]}} [chrome]
+ * @property {{status?: StatusBar, values?: string[], controls?: ControlGroup[], keys?: "words"}} [chrome]
+ *   keys "words": the column's keys say what they do in words, no icons,
+ *   and a shared tab names its page apart, after its menu's chevron
+ *   (the experimental theme, specs/0023)
  * @property {Screen[]} [screens]
  */
 
@@ -234,9 +237,10 @@ export function renderTheme(theme, app, store, frame, settings, autoPick) {
           const groups = (chrome.controls || [])
             .map((group) => ({ ...group, controls: group.controls.filter((id) => !omit.has(id)) }))
             .filter((group) => group.controls.length);
+          const look = { words: chrome.keys === "words" };
           const column = h("aside", { className: "control-column" },
             ...groups.concat(slot.add || []).map((group) => ("widget" in group
-              ? createWidget(group.widget, store) : controlGroup(group, store))));
+              ? createWidget(group.widget, store) : controlGroup(group, store, undefined, look))));
           column.setAttribute("aria-label", "Controls");
           parent.append(column);
         } else if ("group" in slot) {
@@ -246,7 +250,8 @@ export function renderTheme(theme, app, store, frame, settings, autoPick) {
           parent.append(group);
         } else {
           const { widget, variant, whenMissing } = slot;
-          parent.append(h("div", { className: "slot" }, createWidget(widget, store, { variant, whenMissing })));
+          parent.append(h("div", { className: "slot" },
+            createWidget(widget, store, { variant, whenMissing, screen: screen.choice || screen.label })));
         }
       }
     };
@@ -257,11 +262,13 @@ export function renderTheme(theme, app, store, frame, settings, autoPick) {
     if (shared) {
       shared.screens.push(screen);
       tab = shared.button;
-      // a tab of several pages: a chevron for its menu
+      // a tab of several pages: a chevron for its menu (and, with keys in
+      // words, the page's name after it)
       if (!tab.querySelector(".tab-more")) {
         const more = h("span", { className: "tab-more" });
         more.setAttribute("aria-hidden", "true");
         tab.append(more);
+        if (chrome.keys === "words") tab.append(h("small", { className: "tab-pick" }));
       }
     } else {
       tab = h("button", { className: "tab" },
@@ -303,6 +310,10 @@ export function renderTheme(theme, app, store, frame, settings, autoPick) {
     built.set(screen.id, { el, mapSlot, tab, readout });
   }
   if (settings) main.append(settings.layer);
+  // a shared tab names the page it opens on from the start
+  for (const group of tabGroups.values()) {
+    if (group.screens.length > 1) setPick(group, group.screens[0]);
+  }
 
   /** The tab's full name, with its count: "Contracts · 2". @param {TabGroup} group */
   function nameTab(group) {
@@ -373,7 +384,9 @@ export function renderTheme(theme, app, store, frame, settings, autoPick) {
     const first = group.screens[0];
     const name = screen === first ? first.label : `${first.label} · ${screen.choice || screen.label}`;
     const label = group.button.querySelector(".tab-label");
-    if (label) label.textContent = name;
+    const pick = group.button.querySelector(".tab-pick");
+    if (pick) pick.textContent = screen.choice || screen.label;
+    if (label) label.textContent = pick ? first.label : name;
     group.name = name;
     nameTab(group);
   }

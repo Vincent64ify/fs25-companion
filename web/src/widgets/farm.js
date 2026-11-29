@@ -171,6 +171,8 @@ export function dayClock(store, opts = {}) {
  * @type {import("./widget.js").CreateWidget}
  */
 export function weatherNow(store, opts = {}) {
+  // variant "words": the weather's name in place of its icon (specs/0023)
+  const words = opts.variant === "words";
   const temp = h("span", { className: "weather-temp" });
   const root = h("span", { className: "weather-now" });
   if (opts.id) root.id = opts.id;
@@ -179,7 +181,8 @@ export function weatherNow(store, opts = {}) {
     const range = temperatureRange(env);
     root.hidden = name === undefined && range === undefined;
     const i = WEATHER_NAMES.indexOf(name || "");
-    const glyph = icon(i >= 0 ? WEATHER_ICONS[i] : "temperature", name ? { title: name } : {});
+    const glyph = words ? h("span", { className: "weather-name", text: name || "" })
+      : icon(i >= 0 ? WEATHER_ICONS[i] : "temperature", name ? { title: name } : {});
     const u = unitsFrom(env);
     temp.textContent = range
       ? `${Math.round(tempValue(range[0], u))}–${Math.round(tempValue(range[1], u))}${tempUnit(u)}` : "";

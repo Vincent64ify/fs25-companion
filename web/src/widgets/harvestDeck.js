@@ -1,0 +1,950 @@
+// @ts-check
+// The experimental theme's Harvester page (specs/0023): what a driver needs
+// while harvesting, each a shape read at arm's length. Top to bottom:
+// - the top row: the job, how it steers, the field, the contract (or the
+//   yield), and the map's view switch (Field, Auto, Close);
+// - the tank column (time to full, the call bug, the minute ticks), the
+//   map (the field turned "lanes across" with a course, north-up without;
+//   the combine, the trailer's home spot, the path ahead and where the tank
+//   is full) and the trailer panel (where it is, its tape, its room, the
+//   pipe, the others in reach);
+// - the timeline (the next 12 minutes on a √time scale);
+// - the machine's keys, with words only (widgets/controls.js controlTiles).
+// No words on the map itself: its view and scale are on its frame strip,
+// the lanes' numbers on the ruler beside it (Close).
+// The map is one SVG: the field, the stubble, the lanes' lines and the
+// path in world metres in one group placed by a CSS transform (the view),
+// so a new view is one transform, gliding 0.4 s; the combine, the marks
+// and the pinned "full" in screen pixels. The world group is drawn again
+// only when the course's done lanes (or the trail) change.
+// Reads: the vehicles topic's combine and its `harvest` (mod 0.24.0), the
+// cab's rig, steering_course (specs/0021), contracts (specs/0018), the
+// field outlines and the trail (data/coverage.js) without a course.
+
+import {
+  cabOf, controlledVehicle, fieldAt, fillsOf, implementById, insideOutline,
+} from "../data/selectors.js";
+import { countsOf, courseOf, createGpsTimes, fillOf, lengthOf, offsetLine, progressAlong, roundLoopsOf, runOut, stateOf,
+  widthOf } from "../data/gps.js";
+import { callPoint, clockText, edgeAhead, fitsTank, fullBand, labelSides, minuteTicks, pathAhead, pointAlong, roomOf,
+  timelineAt, timeToEmpty, timeToFull, TIMELINE_S, TIMELINE_TICKS } from "../data/harvestForecast.js";
+import { minutesText, ratesOf } from "../data/rates.js";
+import { coverageOf } from "../data/coverage.js";
+import { contractsOf, onField } from "../data/contracts.js";
+import { speedUnit, speedValue, unitsOf } from "../data/units.js";
+import { combineStats, grainTankState, harvestJob, harvestRig, isHarvester, yieldOf } from "./harvesterScreen.js";
+import { controlTiles } from "./controls.js";
+import { sendCommand } from "../connection.js";
+import { fmt, h } from "../ui/dom.js";
+
+/** @typedef {import("../types.js").SteeringCourse} SteeringCourse */
+/** @typedef {import("../types.js").FillLevel} FillLevel */
+/** @typedef {import("../types.js").VehicleHarvest} VehicleHarvest */
+/** @typedef {import("../types.js").HarvestTrailer} HarvestTrailer */
+/** @typedef {{x: number, z: number, heading?: number}} Rig */
+/**
+ * A view of the map: world (x, z) to the box's pixels, turned by `a`
+ * (radians: the lanes' direction runs along the box's x), `k` px a metre.
+ * @typedef {{a: number, k: number, tx: number, ty: number}} DeckView
+ */
+
+const SVG = "http://www.w3.org/2000/svg";
+// in reach, alongside (the home spot filled); the combine moves
+export const REACH_M = 300;
+export const ALONGSIDE_M = 15;
+const MOVING_KMH = 0.5;
+// the views (spec 0021's, with a wider Close): kept in the browser
+const VIEW_KEY = "fs25companion.harvestView";
+const VIEWS = /** @type {const} */ (["field", "auto", "close"]);
+/** @typedef {"field"|"auto"|"close"} ViewMode */
+export const FIELD_MARGIN_PX = 14;
+export const CLOSE_LANES = 13;
+export const CLOSE_MIN_M = 45;
+// Auto: Close from a lane's last 40 m, back once settled for 3 s, only while
+// lanes are under 16 px in Field; lanes this far off the heading are the turn
+export const DECK_AUTO = { endM: 40, settleMs: 3000, helpsPx: 16, headingDeg: 15 };
+// the ruler on the ahead side in Close, px; a pinned mark this far in from the edge
+export const RULER_PX = 34;
+const PIN_INSET = 18;
+const GLIDE_MS = 400;
+// a timeline label's character, px (B612 Mono 14 px bold), and the axis's ends
+const LABEL_CHAR_PX = 8.6;
+// the scale bar's lengths, metres
+const SCALES = [5, 10, 20, 50, 100, 200, 500, 1000];
+
+/** @typedef {{getItem: (k: string) => string|null, setItem: (k: string, v: string) => void}} KeptChoices */
+/** @type {KeptChoices} */
+const BROWSER = {
+  getItem: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  setItem: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+
+/** A number for an attribute: a tenth is plenty. */
+const n1 = (/** @type {number} */ x) => String(Math.round(x * 10) / 10);
+/** "x1,z1 x2,z2 ..." from a flat array. @param {number[]} pts */
+const pointsAttr = (pts) => {
+  const out = [];
+  for (let i = 0; i + 1 < pts.length; i += 2) out.push(`${n1(pts[i])},${n1(pts[i + 1])}`);
+  return out.join(" ");
+};
+/** "7.3 kL", "650 L" (litres as the game shows them). @param {number} litres */
+export const litresText = (litres) => (Math.abs(litres) >= 1000 ? `${(litres / 1000).toFixed(1)} kL` : `${Math.round(litres)} L`);
+
+// --- the map's views ------------------------------------------------------------
+
+/**
+ * The lanes' direction, radians in (−π/2, π/2]: the longest lane's, from
+ * its first point to its last; 0 (north up) without lanes.
+ * @param {SteeringCourse|undefined} c
+ */
+export function lanesAngle(c) {
+  let best = 0, a = 0;
+  for (const s of c?.segments || []) {
+    if (typeof s.lane !== "number" || s.pts.length < 4) continue;
+    const n = s.pts.length;
+    const dx = s.pts[n - 2] - s.pts[0], dz = s.pts[n - 1] - s.pts[1];
+    const len = Math.hypot(dx, dz);
+    if (len > best) { best = len; a = Math.atan2(dz, dx); }
+  }
+  if (a > Math.PI / 2) a -= Math.PI;
+  if (a <= -Math.PI / 2) a += Math.PI;
+  return a;
+}
+
+/** World to the box's pixels. @param {DeckView} view @param {number} x @param {number} z @returns {[number, number]} */
+export function toScreen(view, x, z) {
+  const c = Math.cos(view.a), s = Math.sin(view.a);
+  return [view.tx + view.k * (c * x + s * z), view.ty + view.k * (-s * x + c * z)];
+}
+
+/** The CSS transform that draws world metres in a view. @param {DeckView} view */
+export function viewMatrix(view) {
+  const c = view.k * Math.cos(view.a), s = view.k * Math.sin(view.a);
+  return `matrix(${c}, ${-s}, ${s}, ${c}, ${view.tx}, ${view.ty})`;
+}
+
+/**
+ * The whole field, turned by `a`, fitted in the box with a margin.
+ * @param {number[]} points the field's outline [x1, z1, ...]
+ * @param {number} a @param {number} w @param {number} hgt the box, px
+ * @returns {DeckView}
+ */
+export function fieldView(points, a, w, hgt, margin = FIELD_MARGIN_PX) {
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  const c = Math.cos(a), s = Math.sin(a);
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    const u = c * points[i] + s * points[i + 1], v = -s * points[i] + c * points[i + 1];
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+  }
+  const k = Math.min((w - 2 * margin) / Math.max(u1 - u0, 1), (hgt - 2 * margin) / Math.max(v1 - v0, 1));
+  return { a, k, tx: w / 2 - (k * (u0 + u1)) / 2, ty: hgt / 2 - (k * (v0 + v1)) / 2 };
+}
+
+/**
+ * The close-up: about 13 lanes across the box's short side, never under
+ * 45 m; the rig a third in from where it came (`side` +1: it drives
+ * towards the box's right).
+ * @param {Rig} rig @param {number} a @param {number} laneW metres @param {number} w @param {number} hgt px
+ * @param {1|-1} side
+ * @returns {DeckView}
+ */
+export function closeView(rig, a, laneW, w, hgt, side) {
+  const span = Math.max(CLOSE_LANES * laneW, CLOSE_MIN_M);
+  const k = Math.min(w, hgt) / span;
+  const c = Math.cos(a), s = Math.sin(a);
+  const u = c * rig.x + s * rig.z, v = -s * rig.x + c * rig.z;
+  const rx = side > 0 ? w / 3 : (2 * w) / 3;
+  return { a, k, tx: rx - k * u, ty: hgt / 2 - k * v };
+}
+
+/**
+ * Which way the rig drives across the box (+1 right, −1 left), undefined
+ * while it heads across the lanes (the turn).
+ * @param {Rig} rig @param {number} a
+ * @returns {1|-1|undefined}
+ */
+export function sideOf(rig, a) {
+  const h = ((rig.heading ?? 0) * Math.PI) / 180;
+  const along = Math.cos(a) * Math.sin(h) - Math.sin(a) * Math.cos(h);
+  return along > 0.5 ? 1 : along < -0.5 ? -1 : undefined;
+}
+
+/**
+ * A mark at (x, y) in a box `w` × `h`: where it shows, pinned `inset` in
+ * from the edge it left with the way to it (dx, dy: −1, 0 or 1).
+ * @param {number} x @param {number} y @param {number} w @param {number} hgt
+ */
+export function pinToEdge(x, y, w, hgt, inset = PIN_INSET) {
+  const px = Math.min(w - inset, Math.max(inset, x)), py = Math.min(hgt - inset, Math.max(inset, y));
+  const dx = x < inset ? -1 : x > w - inset ? 1 : 0, dy = y < inset ? -1 : y > hgt - inset ? 1 : 0;
+  return { x: px, y: py, pinned: dx !== 0 || dy !== 0, dx, dy };
+}
+
+/**
+ * The lanes' numbers on the ruler: each lane (by its first piece) whose
+ * middle is in the box's height, where it is, and the one you're on.
+ * @param {SteeringCourse} c @param {DeckView} view @param {number} hgt
+ * @returns {{n: number, y: number, current: boolean}[]}
+ */
+export function rulerLanes(c, view, hgt) {
+  const on = countsOf(c).on;
+  const seen = new Set();
+  const out = [];
+  for (const s of c.segments) {
+    if (typeof s.lane !== "number" || seen.has(s.lane) || s.pts.length < 4) continue;
+    seen.add(s.lane);
+    const m = Math.floor(s.pts.length / 4) * 2;
+    const mid = s.pts.length >= 6 ? [s.pts[m], s.pts[m + 1]] : [(s.pts[0] + s.pts[2]) / 2, (s.pts[1] + s.pts[3]) / 2];
+    const y = toScreen(view, mid[0], mid[1])[1];
+    if (y < 8 || y > hgt - 8) continue;
+    out.push({ n: s.lane, y, current: on?.kind === "lane" && on.n === s.lane });
+  }
+  return out.sort((p, q) => p.n - q.n);
+}
+
+/**
+ * Auto (specs/0023, after spec 0021): Field while you work a lane; Close
+ * from a lane's last 40 m, through the turn, and back once you're settled
+ * on a lane for 3 s; only while lanes are under 16 px in Field, never on a
+ * headland round. Close too while a trailer is under the pipe. Without a
+ * course, Field.
+ */
+export function createDeckAuto() {
+  let zoomed = false;
+  /** @type {number|undefined} */
+  let settledSince;
+  return {
+    /**
+     * @param {{course: SteeringCourse|undefined, rig: Rig|undefined, lanePx: number, unloading: boolean, now: number}} s
+     * @returns {boolean} Close
+     */
+    feed({ course, rig, lanePx, unloading, now }) {
+      if (!course || !rig) { zoomed = false; settledSince = undefined; return false; }
+      if (unloading) { zoomed = true; settledSince = undefined; return true; }
+      if (!(lanePx < DECK_AUTO.helpsPx)) { zoomed = false; settledSince = undefined; return false; }
+      const cur = course.current ? course.segments.find((s) => s.i === course.current?.i) : undefined;
+      if (!cur || cur.pts.length < 4 || !progressAlong(cur.pts, rig, widthOf(course) / 2).at || !headsAlong(cur.pts, rig)) {
+        // the turn, or the game's piece flickering to a neighbour: as it was
+        settledSince = undefined;
+        return zoomed;
+      }
+      if (typeof cur.lane !== "number") { zoomed = false; settledSince = undefined; return false; }
+      const left = pathAhead(course, rig)?.laneEnd;
+      if (left !== undefined && left <= DECK_AUTO.endM) { zoomed = true; settledSince = undefined; return true; }
+      if (zoomed) {
+        settledSince ??= now;
+        if (now - settledSince >= DECK_AUTO.settleMs) { zoomed = false; settledSince = undefined; }
+      }
+      return zoomed;
+    },
+  };
+}
+
+/** Whether the rig heads along the piece of a polyline under it. @param {number[]} p @param {Rig} rig */
+function headsAlong(p, rig) {
+  let best = Infinity, dx = 0, dz = 0;
+  for (let i = 2; i + 1 < p.length; i += 2) {
+    const ax = p[i - 2], az = p[i - 1], ex = p[i] - ax, ez = p[i + 1] - az, l2 = ex * ex + ez * ez;
+    if (!(l2 > 0)) continue;
+    const u = Math.max(0, Math.min(1, ((rig.x - ax) * ex + (rig.z - az) * ez) / l2));
+    const d = Math.hypot(rig.x - ax - ex * u, rig.z - az - ez * u);
+    if (d < best) { best = d; dx = ex; dz = ez; }
+  }
+  const len = Math.hypot(dx, dz) || 1;
+  const h = ((rig.heading ?? 0) * Math.PI) / 180;
+  return Math.abs((Math.sin(h) * dx - Math.cos(h) * dz) / len) >= Math.cos((DECK_AUTO.headingDeg * Math.PI) / 180);
+}
+
+// --- the panels' words -------------------------------------------------------------
+
+/** The pipe out (the combine's, from the cab's rig). @param {any} cab */
+const pipeOutOf = (cab) => harvestRig(cab).head?.pipe?.out === true;
+
+/**
+ * The pipe line in the trailer panel: grey while in, green while over a
+ * trailer and crop flows, amber out with no trailer under it.
+ * @param {boolean} out @param {boolean} over @param {boolean} discharging
+ * @returns {{text: string, tone: ""|"green"|"amber"}}
+ */
+export function pipeLine(out, over, discharging) {
+  if (!out) return { text: "Pipe in · not over it", tone: "" };
+  if (over) return discharging ? { text: "Pipe over it · flowing", tone: "green" } : { text: "Pipe over it · not flowing", tone: "" };
+  return { text: "Pipe out · no trailer under it", tone: "amber" };
+}
+
+/**
+ * A key in the wrong state for the moment: the pipe out while harvesting
+ * with no trailer under it (out while one is, is its normal state); the
+ * header raised while the thresher is on and the combine moves.
+ * @param {string} id the tile's @param {any} v @param {any} cab
+ */
+export function keyWrong(id, v, cab) {
+  const { head, header } = harvestRig(cab);
+  if (id === "pipe") {
+    const over = /** @type {VehicleHarvest|undefined} */ (v?.harvest)?.pipe?.over === true;
+    return pipeOutOf(cab) && !over && harvestJob(v, cab).state === "harvesting";
+  }
+  if (id === "header") return !!header && header.lowered === false && head?.turnedOn === true && (v?.speed ?? 0) > MOVING_KMH;
+  return false;
+}
+
+/** The trailer's fill unit for the crop: its first. @param {HarvestTrailer} t */
+const trailerFill = (t) => /** @type {FillLevel|undefined} */ ((t.fills || []).find((f) => f && f.capacity > 0));
+
+/**
+ * The trailer panel: the trailer under the pipe, else the nearest; where it
+ * is, its fill, one tankful on its scale, its room; the pipe; the others.
+ * @param {{harvest: VehicleHarvest|undefined, names: (id: number|string) => {name?: string, x?: number, z?: number}|undefined,
+ *   tank: FillLevel|undefined, perMin: number|undefined, unloading: boolean, pipeOut: boolean, crop: string|undefined,
+ *   boundary: number[]|undefined}} s
+ */
+export function trailerPanel({ harvest, names, tank, perMin, unloading, pipeOut, crop, boundary }) {
+  const all = (harvest?.trailers || []).filter((t) => trailerFill(t));
+  const line = pipeLine(pipeOut, harvest?.pipe?.over === true, harvest?.pipe?.discharging === true);
+  if (!all.length) {
+    return { state: /** @type {const} */ ("none"), where: "None ≤ 300 m", name: "Call one now", pct: 0, bracket: undefined,
+      room: { big: "0", unit: "trailers in reach", sub: `nothing that takes ${crop || "the crop"} within 300 m`, tone: "amber" },
+      pipe: line, also: [] };
+  }
+  const t = all.find((x) => x.underPipe) || all[0];
+  const fill = /** @type {FillLevel} */ (trailerFill(t));
+  const d = Math.round(t.distance);
+  const at = names(t.id);
+  const outside = boundary && typeof at?.x === "number" && typeof at?.z === "number" && !insideOutline(boundary, at.x, at.z);
+  const state = t.underPipe ? "under" : t.distance <= ALONGSIDE_M ? "alongside" : "away";
+  const where = state === "under" ? `Under pipe · ${d} m` : state === "alongside" ? `Alongside · ${d} m`
+    : outside ? `At the edge · ${d} m` : `${d} m away`;
+  const pct = (100 * fill.level) / fill.capacity;
+  const flowing = unloading && t.underPipe;
+  /** one tankful (or, unloading, what's in the tank) on the trailer's scale */
+  const bracket = tank ? { from: pct, to: Math.min(100, pct + (100 * (flowing ? tank.level : tank.capacity)) / fill.capacity),
+    label: flowing ? "This tank" : "1 tank" } : undefined;
+  let room;
+  if (tank && flowing) {
+    const f = fitsTank(fill, tank);
+    room = f.fits
+      ? { big: "Fits", unit: "the whole tank", sub: `${fmt(f.spare, 1)} tank spare after`, tone: "green" }
+      : { big: "Full", unit: "Trailer full first", sub: `${fmt(-f.spare, 1)} tank stays in the combine`, tone: "amber" };
+  } else if (tank) {
+    const r = roomOf(fill, tank, perMin);
+    room = { big: fmt(r.tanks, 1), unit: r.tanks >= 0.95 && r.tanks < 1.05 ? "tank of room" : "tanks of room",
+      sub: r.minutes !== undefined ? `${minutesText(r.minutes)} of crop` : "", tone: r.tanks > 0 ? "green" : "amber" };
+  } else {
+    room = { big: "–", unit: "tanks of room", sub: "", tone: "" };
+  }
+  const also = all.filter((x) => x !== t).slice(0, 2).map((x) => {
+    const f = /** @type {FillLevel} */ (trailerFill(x));
+    return { name: names(x.id)?.name || "Trailer", line: `${Math.round(x.distance)} m · ${f.level > 0 ? `${Math.round((100 * f.level) / f.capacity)} %` : "empty"}` };
+  });
+  return { state, where, name: at?.name || "Trailer", pct, bracket, room, pipe: line, also };
+}
+
+/**
+ * The timeline's marks, in time order, and the trailer's room under it.
+ * @param {{call: number|undefined, callPassed: boolean, inReach: boolean, laneEnd: number|undefined, edge: number|undefined,
+ *   full: number|undefined, band: [number, number]|undefined, empty: number|undefined,
+ *   room: {seconds: number, label: string}|undefined}} s seconds from now
+ */
+export function timelineOf({ call, callPassed, inReach, laneEnd, edge, full, band, empty, room }) {
+  /** @type {{id: string, seconds: number, label: string, kind: "call"|"bar"|"diamond", tone: string, band?: [number, number]}[]} */
+  const marks = [];
+  if (callPassed && !inReach) marks.push({ id: "call", seconds: 0, label: "Call now", kind: "call", tone: "amber" });
+  else if (call !== undefined && call > 0) marks.push({ id: "call", seconds: call, label: `Call ${clockText(call)}`, kind: "call", tone: "cyan" });
+  if (laneEnd !== undefined) marks.push({ id: "laneEnd", seconds: laneEnd, label: `Lane end ${clockText(laneEnd)}`, kind: "bar", tone: "ink" });
+  else if (edge !== undefined) marks.push({ id: "edge", seconds: edge, label: `Edge ${clockText(edge)}`, kind: "bar", tone: "ink" });
+  if (full !== undefined) marks.push({ id: "full", seconds: full, label: `Full ${clockText(full)}`, kind: "diamond", tone: "magenta", band });
+  if (empty !== undefined) marks.push({ id: "empty", seconds: empty, label: `Empty ${clockText(empty)}`, kind: "diamond", tone: "green" });
+  const shown = marks.filter((m) => m.seconds <= TIMELINE_S).sort((p, q) => p.seconds - q.seconds);
+  /** @type {{to: number|undefined, label: string, tone: "green"|"amber", dashed: boolean, arrow: boolean}|undefined} */
+  let bar;
+  if (room) bar = { to: Math.min(room.seconds, TIMELINE_S), label: room.label, tone: "green", dashed: false, arrow: room.seconds > TIMELINE_S };
+  else if (!inReach && full !== undefined) bar = { to: Math.min(full, TIMELINE_S), label: "No trailer ≤ 300 m", tone: "amber", dashed: true, arrow: false };
+  const stops = !inReach && full !== undefined && full < TIMELINE_S ? { from: full, label: "Tank full · harvest stops" } : undefined;
+  return { marks: shown, bar, stops };
+}
+
+// --- the readout's speed -------------------------------------------------------------
+
+/**
+ * The tab bar's speed on the Harvester page: the speed with the header's
+ * limit in cyan ("7.2 ≤ 10"), amber over it.
+ * @type {import("./widget.js").CreateWidget}
+ */
+export function harvestSpeed(store, opts = {}) {
+  const unit = h("small");
+  const value = h("b", { className: "widget-value" });
+  const limit = h("small", { className: "harvest-limit" });
+  const root = h("span", { className: "widget-box harvest-speed" }, unit, h("span", {}, value, limit));
+  root.title = "Speed";
+  if (opts.id) root.id = opts.id;
+  const render = () => {
+    const v = controlledVehicle(store);
+    const units = unitsOf(store);
+    unit.textContent = speedUnit(units);
+    value.textContent = typeof v?.speed === "number" ? fmt(speedValue(v.speed, units), 1) : "–";
+    const { header } = harvestRig(cabOf(store));
+    const max = header ? /** @type {any} */ (implementById(v, header.id))?.speedLimit : undefined;
+    const has = typeof max === "number" && max > 0;
+    limit.textContent = has ? `≤ ${Math.round(speedValue(max, units))}` : "";
+    if (has && (v?.speed ?? 0) > max + 0.05) root.dataset.level = "warn";
+    else delete root.dataset.level;
+  };
+  store.subscribe("vehicles", render);
+  store.subscribe("cab", render);
+  store.subscribe("env", render);
+  return root;
+}
+
+// --- the page ---------------------------------------------------------------------------
+
+/** @param {string} tag @param {Record<string, string|number>} [attrs] */
+function svg(tag, attrs = {}) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+}
+
+/** A box of the top row: a bold label and a value. @param {string} id */
+function topBox(id) {
+  const label = h("b");
+  const value = h("span");
+  const el = h("div", { className: "hd-top-box" }, label, value);
+  el.dataset.box = id;
+  return {
+    el,
+    /** @param {string} l @param {string} val @param {string} [tone] */
+    set(l, val, tone = "") {
+      if (label.textContent !== l) label.textContent = l;
+      if (value.textContent !== val) value.textContent = val;
+      el.dataset.tone = tone;
+    },
+  };
+}
+
+/** A diamond at (x, y), half-width r. */
+const diamond = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r, /** @type {string} */ cls) =>
+  `<path class="${cls}" d="M${n1(x)} ${n1(y - r)}L${n1(x + r)} ${n1(y)}L${n1(x)} ${n1(y + r)}L${n1(x - r)} ${n1(y)}Z"/>`;
+
+/**
+ * The combine, drawn heading up at (0, 0) and bigger than life (gs px a
+ * unit), with the trailer's home spot on the pipe's side (left).
+ * @param {{gs: number, hw: number, tox: number, pipe: "in"|"out"|"over", home: "trailer"|"empty"|"none", pct: number}} s
+ */
+function rigMarkup({ gs, hw, tox, pipe, home, pct }) {
+  let g = "";
+  // the home spot: a dashed box beside the combine, the trailer in it when it's alongside
+  const y = -2 * gs;
+  g += `<rect class="hd-home${home === "none" ? " hd-amber" : ""}" x="${n1(-tox - 9 * gs)}" y="${n1(y - 3 * gs)}" width="${n1(18 * gs)}" height="${n1(44 * gs)}"/>`;
+  if (home === "trailer") {
+    const tw = 12 * gs, th = 26 * gs, ty = y + 12 * gs, p = Math.max(0, Math.min(1, pct / 100));
+    g += `<rect class="hd-ink" x="${n1(-tox - 4 * gs)}" y="${n1(y)}" width="${n1(8 * gs)}" height="${n1(9 * gs)}"/>`
+      + `<line class="hd-hitch" x1="${n1(-tox)}" y1="${n1(y + 9 * gs)}" x2="${n1(-tox)}" y2="${n1(ty)}" stroke-width="${n1(1.4 * gs)}"/>`
+      + `<rect class="hd-trailer" x="${n1(-tox - tw / 2)}" y="${n1(ty)}" width="${n1(tw)}" height="${n1(th)}" stroke-width="${n1(1.4 * gs)}"/>`
+      + `<rect class="hd-trailer-fill" x="${n1(-tox - tw / 2 + 1.6 * gs)}" y="${n1(ty + 1.6 * gs + (th - 3.2 * gs) * (1 - p))}" `
+      + `width="${n1(tw - 3.2 * gs)}" height="${n1((th - 3.2 * gs) * p)}"/>`;
+  }
+  if (pipe !== "in") {
+    g += `<line class="hd-pipe-out" x1="${n1(-4 * gs)}" y1="${n1(9 * gs)}" x2="${n1(-tox)}" y2="${n1(14 * gs)}" stroke-width="${n1(2.6 * gs)}"/>`;
+    if (pipe === "over") {
+      for (let i = 1; i <= 3; i++) g += `<circle class="hd-crop-dot" cx="${n1(-tox)}" cy="${n1(14 * gs + i * 4.5 * gs)}" r="${n1(1.4 * gs)}"/>`;
+    }
+  }
+  // the header bar and the body; the pipe folded along it while in
+  g += `<rect class="hd-ink" x="${n1(-hw / 2)}" y="${n1(-3 * gs)}" width="${n1(hw)}" height="${n1(5 * gs)}"/>`
+    + `<rect class="hd-ink" x="${n1(-5 * gs)}" y="${n1(2 * gs)}" width="${n1(10 * gs)}" height="${n1(24 * gs)}"/>`;
+  if (pipe === "in") g += `<line class="hd-pipe-in" x1="${n1(-7.5 * gs)}" y1="${n1(9 * gs)}" x2="${n1(-7.5 * gs)}" y2="${n1(25 * gs)}" stroke-width="${n1(2.2 * gs)}"/>`;
+  return g;
+}
+
+/** The observed box size, 0 × 0 while the page is hidden. @param {Element} el @param {(w: number, h: number) => void} cb */
+const observeSize = (el, cb) => new ResizeObserver((entries) => {
+  const box = entries[entries.length - 1].contentRect;
+  cb(box.width, box.height);
+}).observe(el);
+
+/**
+ * The Harvester page. Besides the widget options it takes, for the tests:
+ * `rates` (the tank's rate), `send`, `storage` (the view choice),
+ * `watchSize` (the map's and the timeline's boxes), `now` (ms),
+ * `coverage` (the trail) and `times` (the field's time left).
+ * @type {import("./widget.js").CreateWidget}
+ */
+export function harvestDeck(store, opts = {}) {
+  const more = /** @type {{rates?: any, send?: any, storage?: KeptChoices, watchSize?: (el: Element, cb: (w: number, h: number) => void) => void,
+    now?: () => number, coverage?: ReturnType<typeof coverageOf>, times?: ReturnType<typeof createGpsTimes>}} */ (/** @type {any} */ (opts));
+  const rates = more.rates || ratesOf(store);
+  const send = more.send || sendCommand;
+  const storage = more.storage || BROWSER;
+  const watchSize = more.watchSize || observeSize;
+  const now = more.now || (() => performance.now());
+  const coverage = more.coverage || coverageOf(store);
+  const times = more.times || createGpsTimes();
+  const est = yieldOf(store);
+
+  // the top row
+  const job = topBox("job"), steer = topBox("steer"), field = topBox("field"), deal = topBox("contract");
+  let viewMode = /** @type {ViewMode} */ (VIEWS.find((v) => v === storage.getItem(VIEW_KEY)) || "auto");
+  /** @type {Record<string, HTMLButtonElement>} */
+  const viewKeys = {};
+  const viewEl = h("div", { className: "hd-view" });
+  viewEl.setAttribute("role", "group");
+  viewEl.setAttribute("aria-label", "Map view");
+  for (const [v, label] of [["field", "Field"], ["auto", "Auto"], ["close", "Close"]]) {
+    const b = /** @type {HTMLButtonElement} */ (h("button", { className: "hd-view-key", text: label }));
+    b.type = "button";
+    b.dataset.value = v;
+    b.addEventListener("click", () => {
+      if (viewMode === v) return;
+      viewMode = /** @type {ViewMode} */ (v);
+      storage.setItem(VIEW_KEY, v);
+      render();
+    });
+    viewKeys[v] = b;
+    viewEl.append(b);
+  }
+  const top = h("div", { className: "hd-top" }, job.el, steer.el, field.el, deal.el, viewEl);
+
+  // the tank column: the tape, its scale, the call bug, the minute ticks, the readout
+  const tankFill = h("div", { className: "hd-tank-fill" });
+  const tankSurface = h("div", { className: "hd-tank-surface" });
+  const tankScale = h("div", { className: "hd-scale" });
+  for (let p = 10; p < 100; p += 10) {
+    const tick = h("i", { className: p % 50 ? "" : "hd-scale-major" });
+    tick.style.bottom = `${p}%`;
+    tankScale.append(tick);
+  }
+  const callBug = h("div", { className: "hd-call" }, h("i"), h("span", { text: "Call" }));
+  const ticksEl = h("div", { className: "hd-ticks" });
+  const endWord = h("div", { className: "hd-tank-end" });
+  const tankLabel = h("span", { className: "hd-tank-label" });
+  const tankTime = h("span", { className: "hd-tank-time" });
+  const tankDetail = h("span", { className: "hd-tank-detail" });
+  const tankRate = h("span", { className: "hd-tank-rate" });
+  const tankReadout = h("div", { className: "hd-tank-readout" }, tankLabel, tankTime,
+    h("span", { className: "hd-tank-lines" }, tankDetail, tankRate));
+  const tank = h("section", { className: "hd-tank" }, tankFill, tankScale, ticksEl, callBug, endWord, tankSurface, tankReadout);
+  tank.setAttribute("aria-label", "Grain tank");
+
+  // the map: its frame strip, the SVG, the ruler
+  const tag = h("b", { className: "hd-tag" });
+  const scaleBar = h("i");
+  const scaleText = h("span");
+  const orient = h("span", { className: "hd-orient" });
+  const frameStrip = h("div", { className: "hd-strip" }, tag,
+    h("span", { className: "hd-scale-bar" }, scaleText, scaleBar), orient);
+  const map = svg("svg", { class: "hd-map", "aria-hidden": "true" });
+  const clipId = `hd-field-${Math.random().toString(36).slice(2, 8)}`;
+  const defs = svg("defs");
+  const clip = svg("clipPath", { id: clipId, clipPathUnits: "userSpaceOnUse" });
+  const clipPoly = svg("polygon");
+  clip.append(clipPoly);
+  defs.append(clip);
+  const world = svg("g", { class: "hd-world" });
+  const cropEl = svg("polygon", { class: "hd-crop-area" });
+  const stubble = svg("g", { class: "hd-stubble", "clip-path": `url(#${clipId})` });
+  const behind = svg("polyline", { class: "hd-behind", "clip-path": `url(#${clipId})` });
+  const lines = svg("g", { class: "hd-lines", "clip-path": `url(#${clipId})` });
+  const edgeEl = svg("polygon", { class: "hd-edge" });
+  const pathEl = svg("polyline", { class: "hd-path" });
+  world.append(cropEl, stubble, behind, lines, edgeEl, pathEl);
+  const marksEl = svg("g", { class: "hd-marks" });
+  const rigEl = svg("g", { class: "hd-rig" });
+  map.append(defs, world, marksEl, rigEl);
+  const ruler = h("div", { className: "hd-ruler", hidden: true });
+  const mapBody = h("div", { className: "hd-map-body" }, map, ruler);
+  const mapBox = h("section", { className: "hd-map-box" }, frameStrip, mapBody);
+  mapBox.setAttribute("aria-label", "Map");
+
+  // the trailer panel
+  const trlWhere = h("span", { className: "hd-trl-where" });
+  const trlName = h("div", { className: "hd-trl-name" });
+  const trlFill = h("div", { className: "hd-tape-fill" });
+  const trlLevel = h("div", { className: "hd-tape-level" });
+  const trlBracket = h("div", { className: "hd-bracket" }, h("span"));
+  const trlRest = h("div", { className: "hd-bracket-rest" });
+  const trlScale = h("div", { className: "hd-scale" });
+  for (let p = 10; p < 100; p += 10) {
+    const tick = h("i", { className: p % 50 ? "" : "hd-scale-major" });
+    tick.style.bottom = `${p}%`;
+    trlScale.append(tick);
+  }
+  const tape = h("div", { className: "hd-tape" }, trlFill, trlScale, trlLevel);
+  const roomBig = h("span", { className: "hd-room-big" });
+  const roomUnit = h("span", { className: "hd-room-unit" });
+  const roomSub = h("span", { className: "hd-room-sub" });
+  const room = h("div", { className: "hd-room" }, roomBig, roomUnit, roomSub);
+  const trlPipe = h("div", { className: "hd-trl-pipe" });
+  const alsoList = h("div", { className: "hd-also-list" });
+  const also = h("div", { className: "hd-also" }, h("div", { className: "hd-also-head", text: "Also in reach" }), alsoList);
+  const trailer = h("section", { className: "hd-trailer" },
+    h("div", { className: "hd-trl-head" }, h("b", { text: "Trlr" }), trlWhere), trlName,
+    h("div", { className: "hd-trl-body" }, h("div", { className: "hd-tape-wrap" }, tape, trlBracket, trlRest), room),
+    trlPipe, also);
+  trailer.setAttribute("aria-label", "Trailer");
+
+  // the timeline
+  const axis = h("div", { className: "hd-axis" });
+  for (const t of TIMELINE_TICKS) {
+    const tick = h("span", { className: "hd-axis-tick", text: t === 0 ? "Now" : t === TIMELINE_S ? "12 min" : String(t / 60) });
+    tick.style.left = `${100 * timelineAt(t)}%`;
+    axis.append(tick);
+  }
+  const lineMarks = h("div", { className: "hd-line-marks" });
+  axis.append(h("div", { className: "hd-line" }), lineMarks);
+  const timeline = h("section", { className: "hd-timeline" },
+    h("div", { className: "hd-timeline-head" }, h("b", { text: "Next" }), h("b", { text: "12 min" })), axis);
+  timeline.setAttribute("aria-label", "The next 12 minutes");
+
+  // the machine's keys
+  const keys = controlTiles(["thresher", "header", "pipe", "fold", "straw"], store, send, { words: true, wrong: keyWrong });
+  keys.classList.add("hd-keys");
+
+  const body = h("div", { className: "hd-body" }, tank, mapBox, trailer);
+  const root = h("section", { className: "harvest-deck" }, top, body, timeline, keys);
+  root.setAttribute("aria-label", "Harvester");
+  if (opts.id) root.id = opts.id;
+
+  // --- sizes, views ------------------------------------------------------------------
+  let mapW = 0, mapH = 0, axisW = 0;
+  watchSize(mapBody, (w, hgt) => { mapW = w; mapH = hgt; render(); });
+  watchSize(axis, (w) => { axisW = w; render(); });
+  const auto = createDeckAuto();
+  /** what's on screen: the view and its key, the world drawn, which way you drive */
+  let shownView = /** @type {DeckView|undefined} */ (undefined);
+  let shownKey = "";
+  let worldKey = "";
+  let side = /** @type {1|-1} */ (1);
+  let angleKey = /** @type {unknown} */ (undefined);
+  let angle = 0;
+  let rigKey = "";
+  /** @type {ReturnType<typeof setTimeout>|undefined} */
+  let glideTimer;
+
+  /** Draw the field, the stubble and the lanes' lines in world metres, when they change. */
+  function drawWorld(/** @type {SteeringCourse|undefined} */ c, /** @type {number[]} */ boundary, /** @type {number|undefined} */ fieldId) {
+    const done = new Set(c?.done || []);
+    const key = c ? `c${c.key}:${[...done].join(",")}` : `f${fieldId}:${coverage.version(fieldId)}`;
+    if (key === worldKey) return;
+    worldKey = key;
+    const pts = pointsAttr(boundary);
+    clipPoly.setAttribute("points", pts);
+    cropEl.setAttribute("points", pts);
+    edgeEl.setAttribute("points", pts);
+    let stub = "", hair = "";
+    if (c) {
+      const w = widthOf(c);
+      for (const s of c.segments) {
+        if (typeof s.lane !== "number" || s.pts.length < 4) continue;
+        const run = runOut(s.pts, w);
+        if (stateOf(c, done, s) === "done") stub += `<polyline points="${pointsAttr(run)}" stroke-width="${w}"/>`;
+        hair += `<polyline points="${pointsAttr(offsetLine(run, w / 2))}"/><polyline points="${pointsAttr(offsetLine(run, -w / 2))}"/>`;
+      }
+      for (const loop of roundLoopsOf(c)) {
+        if (loop.pieces.every((i) => done.has(i) && c.current?.i !== i)) {
+          stub += `<polygon points="${pointsAttr(loop.pts)}" stroke-width="${w}" fill="none"/>`;
+        }
+      }
+    } else {
+      for (const t of coverage.trails(fieldId)) {
+        for (const r of t.runs) if (r.pts.length >= 4) stub += `<polyline points="${pointsAttr(r.pts)}" stroke-width="${r.w}"/>`;
+      }
+    }
+    stubble.innerHTML = stub;
+    lines.innerHTML = hair;
+  }
+
+  /** Put the world in a view, gliding when the view itself changed (not just the rig moving in it). */
+  function placeView(/** @type {DeckView} */ view, /** @type {string} */ key) {
+    if (shownKey && key !== shownKey) {
+      map.classList.add("hd-glide");
+      clearTimeout(glideTimer);
+      glideTimer = setTimeout(() => map.classList.remove("hd-glide"), GLIDE_MS);
+    }
+    shownKey = key;
+    shownView = view;
+    world.style.transform = viewMatrix(view);
+  }
+
+  function render() {
+    const v = controlledVehicle(store);
+    const cab = cabOf(store);
+    root.dataset.empty = String(!isHarvester(v));
+    if (!isHarvester(v) || !v) return;
+    const units = unitsOf(store);
+    const harvest = /** @type {VehicleHarvest|undefined} */ (/** @type {any} */ (v).harvest);
+    const fill = /** @type {FillLevel|undefined} */ (fillsOf(/** @type {any} */ (v))[0]);
+    const perMin = fill ? rates.rate(v.id, fill, 0) : undefined;
+    const range = fill && rates.range ? rates.range(v.id, fill, 0) : undefined;
+    const rising = !!fill && rates.rising?.(v.id, fill, 0) === true;
+    const discharging = harvest?.pipe?.discharging === true || harvestRig(cab).head?.discharging === true;
+    const unloading = discharging || (typeof perMin === "number" && perMin < 0);
+    const pipeOut = pipeOutOf(cab);
+    const moving = (v.speed ?? 0) > MOVING_KMH;
+    const mps = (v.speed ?? 0) / 3.6;
+    const course = courseOf(store);
+    const rig = typeof v.x === "number" && typeof v.z === "number" ? { x: v.x, z: v.z, heading: v.heading } : undefined;
+    const outline = rig ? fieldAt(store, rig.x, rig.z) : undefined;
+    const boundary = course?.boundary?.length ? course.boundary : outline?.points;
+    const fieldId = outline?.id;
+    const jobNow = harvestJob(v, cab);
+    times.feed(course, v.speed);
+
+    // the top row
+    const crop = typeof /** @type {any} */ (v).crop?.title === "string" ? /** @type {any} */ (v).crop.title : fill?.fillTitle;
+    if (discharging) job.set("Unload", "", "green");
+    else if (jobNow.state === "harvesting") job.set("Harv", crop || "", "green");
+    else job.set(jobNow.state === "ready" ? "Ready" : "Standing", "");
+    const aiOn = cab?.aiActive === true || /** @type {any} */ (v).isAI === true;
+    if (aiOn && cab?.steering?.mode !== "steeringAssist") steer.set("AI worker", "", "green");
+    else if (course) {
+      const counts = countsOf(course);
+      const on = counts.on;
+      const where = on?.kind === "round" ? `Round ${on.n}/${counts.rounds}` : on ? `Lane ${on.n}/${counts.lanes}` : `${counts.lanes} lanes`;
+      steer.set("SA", where, cab?.steering?.state === "steering" ? "green" : "");
+    } else steer.set("No course", "");
+    if (course) {
+      const doneSet = new Set(course.done || []);
+      let total = 0, worked = 0;
+      const lane = fillOf(course, rig);
+      for (const s of course.segments) {
+        const len = lengthOf(s.pts);
+        total += len;
+        const st = stateOf(course, doneSet, s);
+        if (st === "done") worked += len;
+        else if (st === "current") worked += len * (lane?.t ?? 0);
+      }
+      const left = times.minutesLeft(course, lane?.t ?? 0);
+      const pct = total > 0 ? `${Math.round((100 * worked) / total)} %` : "";
+      field.set(fieldId !== undefined ? `Fld ${fieldId}` : "Field", left !== undefined ? `${pct} · ${Math.round(left)} min` : pct);
+    } else if (fieldId !== undefined) {
+      const share = coverage.percent(fieldId);
+      field.set(`Fld ${fieldId}`, share !== undefined ? `≈ ${Math.round(share)} %` : "");
+    } else field.set("No field", "");
+    const contract = fieldId !== undefined ? onField(contractsOf(store), fieldId).find((c) => typeof c.expectedLiters === "number") : undefined;
+    if (contract) {
+      const dep = (contract.depositedLiters || 0) / 1000, exp = /** @type {number} */ (contract.expectedLiters) / 1000;
+      const m = typeof contract.minutesLeft === "number" ? Math.max(0, Math.round(contract.minutesLeft)) : undefined;
+      deal.set("Ctr", `${fmt(dep, 1)}/${fmt(exp, exp < 10 ? 1 : 0)} kL${m !== undefined ? ` · ${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : ""}`, "cyan");
+    } else {
+      const [y, tph] = combineStats(v, perMin, est.get(), units, rising);
+      deal.set("Yield", `${y.value} ${y.unit} · ${tph.value} t/h`);
+    }
+    for (const [id, b] of Object.entries(viewKeys)) b.setAttribute("aria-pressed", String(id === viewMode));
+
+    // the tank column
+    const tankState = fill ? grainTankState(fill, perMin) : undefined;
+    const call = fill ? callPoint(fill, perMin) : undefined;
+    const toFull = fill && !unloading ? timeToFull(fill, perMin) : undefined;
+    const toEmpty = fill && unloading ? timeToEmpty(fill, perMin) : undefined;
+    const pct = fill ? Math.max(0, Math.min(100, (100 * fill.level) / fill.capacity)) : 0;
+    const warn = !unloading && !!tankState?.call;
+    tank.dataset.mode = unloading ? "empty" : "full";
+    tank.dataset.warn = String(warn);
+    tankFill.style.height = `${pct}%`;
+    tankSurface.style.bottom = `${pct}%`;
+    tankReadout.style.setProperty("--level", `${pct}`);
+    tankLabel.textContent = unloading ? "Time to empty" : "Time to full";
+    tankTime.textContent = toFull !== undefined ? clockText(toFull) : toEmpty !== undefined ? clockText(toEmpty) : "–";
+    tankDetail.textContent = fill ? `${Math.round(pct)} % · ${litresText(fill.level)}` : "–";
+    tankRate.textContent = typeof perMin === "number" ? `${perMin > 0 ? "+" : "−"}${litresText(Math.abs(perMin))}/min` : rising ? "measuring…" : "";
+    callBug.hidden = unloading || !call;
+    if (call) callBug.style.bottom = `${call.pct}%`;
+    callBug.dataset.near = String(!!call && Math.abs(call.pct - pct) < 4);
+    const ticks = fill && (toFull !== undefined || toEmpty !== undefined) ? minuteTicks(fill, perMin) : [];
+    ticksEl.replaceChildren(...ticks.filter((t) => (unloading ? t.pct > 4 : t.pct < 96 && t.pct > pct + 3)).map((t) => {
+      const el = h("span", { text: `${t.min} min` });
+      el.style.bottom = `${t.pct}%`;
+      return el;
+    }));
+    endWord.textContent = unloading ? "Empty" : "Full";
+
+    // the trailers
+    const vehicles = store.get("vehicles")?.vehicles || [];
+    const names = (/** @type {number|string} */ id) => vehicles.find((/** @type {any} */ x) => x.id === id);
+    const panel = trailerPanel({ harvest, names, tank: fill, perMin, unloading, pipeOut, crop: crop?.toLowerCase(), boundary });
+    trailer.dataset.state = panel.state;
+    trlWhere.textContent = panel.where;
+    trlName.textContent = panel.name;
+    trlFill.style.height = `${panel.pct}%`;
+    trlLevel.style.top = `${100 - panel.pct}%`;
+    trlLevel.dataset.low = String(panel.pct < 12);
+    trlLevel.textContent = panel.state === "none" ? "" : String(Math.round(panel.pct));
+    trlBracket.hidden = !panel.bracket;
+    trlRest.hidden = !panel.bracket || panel.bracket.to >= 99;
+    if (panel.bracket) {
+      trlBracket.style.bottom = `${panel.bracket.from}%`;
+      trlBracket.style.height = `${panel.bracket.to - panel.bracket.from}%`;
+      /** @type {HTMLElement} */ (trlBracket.firstElementChild).textContent = panel.bracket.label;
+      trlRest.style.bottom = `${panel.bracket.to}%`;
+      trlRest.style.height = `${100 - panel.bracket.to}%`;
+    }
+    roomBig.textContent = panel.room.big;
+    roomUnit.textContent = panel.room.unit;
+    roomSub.textContent = panel.room.sub;
+    room.dataset.tone = panel.room.tone;
+    trlPipe.textContent = panel.pipe.text;
+    trlPipe.dataset.tone = panel.pipe.tone;
+    also.hidden = !panel.also.length;
+    alsoList.replaceChildren(...panel.also.map((a) => h("div", { className: "hd-also-row" }, h("b", { text: a.name }), h("span", { text: a.line }))));
+
+    // the path ahead and the marks along it
+    const filling = !unloading && typeof perMin === "number" && perMin > 0;
+    const path = course && rig ? pathAhead(course, rig) : undefined;
+    const edge = !course && rig && boundary ? edgeAhead(boundary, rig) : undefined;
+    const inReach = !!harvest?.trailers?.length;
+    const best = harvest?.trailers?.find((t) => t.underPipe) || harvest?.trailers?.[0];
+    const bestFill = best ? trailerFill(best) : undefined;
+    const r = bestFill && fill ? roomOf(bestFill, fill, perMin) : undefined;
+    let roomBar;
+    if (r && unloading && fill && bestFill) {
+      const f = fitsTank(bestFill, fill);
+      roomBar = toEmpty !== undefined ? { seconds: toEmpty, label: f.fits ? `After this tank · room for ${fmt(f.spare, 1)} more` : "Trailer full first" } : undefined;
+    } else if (r?.minutes !== undefined) {
+      roomBar = { seconds: r.minutes * 60, label: `Trlr room · ${Math.round(r.minutes)} min of crop` };
+    }
+    const tl = timelineOf({
+      call: filling ? call?.seconds : undefined, callPassed: !unloading && call?.seconds === 0, inReach,
+      laneEnd: path && moving ? path.laneEnd / mps : undefined,
+      edge: edge !== undefined && moving ? edge / mps : undefined,
+      full: toFull, band: filling && fill ? fullBand(fill, range) : undefined, empty: toEmpty,
+      room: roomBar,
+    });
+    drawTimeline(tl);
+
+    // the map
+    if (!mapW || !mapH || !boundary || boundary.length < 6) return;
+    const aKey = course ? `c${course.key}` : `f${fieldId}`;
+    if (aKey !== angleKey) { angleKey = aKey; angle = course ? lanesAngle(course) : 0; }
+    const laneW = course ? widthOf(course)
+      : /** @type {any} */ (implementById(v, harvestRig(cab).header?.id))?.workWidth || 6;
+    const whole = fieldView(boundary, angle, mapW, mapH);
+    const lanePx = laneW * whole.k;
+    const s = rig ? sideOf(rig, angle) : undefined;
+    if (s) side = s;
+    const autoClose = auto.feed({ course, rig, lanePx, unloading: harvest?.pipe?.over === true, now: now() });
+    const close = !!rig && (viewMode === "close" || (viewMode === "auto" && autoClose));
+    const view = close && rig ? closeView(rig, angle, laneW, mapW - RULER_PX, mapH, side) : whole;
+    if (close && side < 0) view.tx += RULER_PX;
+    placeView(view, close ? "close" : "field");
+    drawWorld(course, boundary, fieldId);
+    tag.textContent = viewMode === "auto" ? `Auto · ${close ? "Close" : "Field"}` : close ? "Close" : "Field";
+    orient.textContent = course ? "Lanes across" : "North up";
+    const metres = SCALES.find((m) => m * view.k >= 50) || SCALES[SCALES.length - 1];
+    scaleBar.style.width = `${Math.round(metres * view.k)}px`;
+    scaleText.textContent = `${metres} m`;
+    // the lane you're on, worked behind you
+    const lane = course && rig ? fillOf(course, rig) : undefined;
+    behind.setAttribute("points", lane && lane.pts.length >= 4 ? pointsAttr(lane.pts) : "");
+    behind.setAttribute("stroke-width", String(laneW));
+    // the ruler, Close only
+    ruler.hidden = !close || !course;
+    ruler.dataset.side = side > 0 ? "right" : "left";
+    if (close && course) {
+      ruler.replaceChildren(...rulerLanes(course, view, mapH).map((l) => {
+        const n = h("span", { text: String(l.n) });
+        n.style.top = `${l.y}px`;
+        if (l.current) n.dataset.current = "true";
+        return n;
+      }));
+    }
+    // the predictions: no path while standing or not filling
+    let marks = "";
+    const showPath = moving && filling && !!rig;
+    /** @type {number[]} */
+    let line = [];
+    if (showPath && path) line = path.pts;
+    else if (showPath && rig && edge !== undefined) {
+      const hd = ((rig.heading ?? 0) * Math.PI) / 180;
+      line = [rig.x, rig.z, rig.x + Math.sin(hd) * edge, rig.z - Math.cos(hd) * edge];
+    }
+    pathEl.setAttribute("points", pointsAttr(line));
+    /** a bar across the line at `m` metres along it */
+    const barAt = (/** @type {number} */ m, /** @type {string} */ cls, /** @type {number} */ half) => {
+      const p = pointAlong(line, m), q = pointAlong(line, m + 1) || pointAlong(line, Math.max(0, m - 1));
+      if (!p || !q) return "";
+      const [x, y] = toScreen(view, p[0], p[1]), [x2, y2] = toScreen(view, q[0], q[1]);
+      const l = Math.hypot(x2 - x, y2 - y) || 1, nx = -(y2 - y) / l, ny = (x2 - x) / l;
+      return `<line class="${cls}" x1="${n1(x - nx * half)}" y1="${n1(y - ny * half)}" x2="${n1(x + nx * half)}" y2="${n1(y + ny * half)}"/>`;
+    };
+    if (line.length >= 4) {
+      if (call?.seconds !== undefined && call.seconds > 0) marks += barAt(mps * call.seconds, "hd-mark-call", 15);
+      if (!course && edge !== undefined) marks += barAt(edge - 0.01, "hd-mark-edge", 13);
+      if (course && toFull !== undefined) {
+        const p = pointAlong(line, mps * toFull);
+        if (p) {
+          const [x, y] = toScreen(view, p[0], p[1]);
+          // the map's own part of the box: less the ruler in Close
+          const left = close && side < 0 ? RULER_PX : 0, w = close ? mapW - RULER_PX : mapW;
+          const pin = pinToEdge(x - left, y, w, mapH);
+          pin.x += left;
+          marks += diamond(pin.x, pin.y, pin.pinned ? 10 : 11, "hd-mark-full");
+          if (pin.dx || pin.dy) {
+            const ax = pin.dx, ay = pin.dy, b = pin.x, c = pin.y;
+            marks += `<path class="hd-mark-full" d="M${n1(b + ax * 14 + ay * 6)} ${n1(c + ay * 14 + ax * 6)}L${n1(b + ax * 22)} ${n1(c + ay * 22)}`
+              + `L${n1(b + ax * 14 - ay * 6)} ${n1(c + ay * 14 - ax * 6)}Z"/>`;
+          }
+          marksEl.dataset.full = pin.pinned ? "pinned" : "on";
+        } else marksEl.dataset.full = "";
+      } else marksEl.dataset.full = "";
+    } else marksEl.dataset.full = "";
+    marksEl.innerHTML = marks;
+    // the combine, the home spot and the pipe
+    if (rig) {
+      const [x, y] = toScreen(view, rig.x, rig.z);
+      const deg = (rig.heading ?? 0) - (angle * 180) / Math.PI;
+      rigEl.style.transform = `translate(${n1(x)}px, ${n1(y)}px) rotate(${n1(deg)}deg)`;
+      const gs = close ? Math.max(1.6, view.k / 1.6) : 1.15;
+      const hw = Math.max(laneW * view.k * 1.15, 18);
+      const tox = close ? Math.max(9.5 * view.k, (26 * gs) / 1.15) : Math.max(9 * view.k, 30);
+      const near = harvest?.trailers?.find((t) => t.distance <= ALONGSIDE_M || t.underPipe);
+      const nearFill = near ? trailerFill(near) : undefined;
+      const spec = { gs, hw, tox, pipe: /** @type {"in"|"out"|"over"} */ (!pipeOut ? "in" : harvest?.pipe?.over && discharging ? "over" : "out"),
+        home: /** @type {"trailer"|"empty"|"none"} */ (nearFill ? "trailer" : inReach ? "empty" : "none"),
+        pct: nearFill ? (100 * nearFill.level) / nearFill.capacity : 0 };
+      const key = JSON.stringify([n1(gs), n1(hw), n1(tox), spec.pipe, spec.home, Math.round(spec.pct)]);
+      if (key !== rigKey) { rigKey = key; rigEl.innerHTML = rigMarkup(spec); }
+      rigEl.dataset.home = spec.home;
+      rigEl.dataset.pipe = spec.pipe;
+    }
+  }
+
+  /** @param {ReturnType<typeof timelineOf>} tl */
+  function drawTimeline(tl) {
+    const xs = tl.marks.map((m) => timelineAt(m.seconds) * axisW);
+    const sides = labelSides(tl.marks.map((m, i) => ({ x: xs[i], w: m.label.length * LABEL_CHAR_PX })), axisW);
+    /** @type {HTMLElement[]} */
+    const els = [];
+    tl.marks.forEach((m, i) => {
+      if (m.band) {
+        const band = h("i", { className: "hd-band" });
+        band.style.left = `${100 * timelineAt(m.band[0])}%`;
+        band.style.width = `${100 * (timelineAt(m.band[1]) - timelineAt(m.band[0]))}%`;
+        els.push(band);
+      }
+      const el = h("span", { className: "hd-mark" }, h("i"), h("b", { text: m.label }));
+      el.dataset.mark = m.id;
+      el.dataset.kind = m.kind;
+      el.dataset.tone = m.tone;
+      el.dataset.side = sides[i];
+      el.style.left = `${100 * timelineAt(m.seconds)}%`;
+      els.push(el);
+    });
+    if (tl.bar) {
+      const bar = h("span", { className: "hd-room-bar" }, h("i"), h("b", { text: tl.bar.label }));
+      bar.dataset.tone = tl.bar.tone;
+      bar.dataset.dashed = String(tl.bar.dashed);
+      bar.dataset.arrow = String(tl.bar.arrow);
+      bar.style.width = `${100 * timelineAt(tl.bar.to ?? 0)}%`;
+      els.push(bar);
+    }
+    if (tl.stops) {
+      const stop = h("span", { className: "hd-stops" }, h("i"), h("b", { text: tl.stops.label }));
+      stop.style.left = `${100 * timelineAt(tl.stops.from)}%`;
+      els.push(stop);
+    }
+    lineMarks.replaceChildren(...els);
+  }
+
+  for (const topic of ["vehicles", "cab", "steering_course", "contracts", "env", "field_outlines"]) store.subscribe(topic, render);
+  return root;
+}

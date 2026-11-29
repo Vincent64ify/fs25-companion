@@ -279,3 +279,7 @@ function Parts.resetLoader()
 end
 
 Parts.loaderDetail = loaderDetail
+-- shared with the Harvester page's trailers in reach (Vehicles.lua, specs/0023)
+Parts.acceptingUnit = acceptingUnit
+Parts.distanceBetween = distanceBetween
+Parts.isPalletOrBag = isPalletOrBag

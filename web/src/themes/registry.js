@@ -5,11 +5,12 @@
 // reloads the page; a saved theme that no longer exists falls back too.
 
 import newHolland from "./newholland/theme.js";
+import experimental from "./experimental/theme.js";
 
 /** @typedef {import("./render.js").Theme} Theme */
 
 /** @type {Theme[]} the first is the fallback */
-export const THEMES = [newHolland];
+export const THEMES = [newHolland, experimental];
 
 /** Screens that are gone, and where a device that saved one opens now. */
 const MOVED_SCREENS = /** @type {Record<string, string>} */ ({

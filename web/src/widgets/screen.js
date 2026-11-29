@@ -14,16 +14,20 @@ import { icon } from "../ui/icons.js";
  * Pressed while in full screen; the icon turns to "leave". While in full
  * screen, the page's root carries data-fullscreen ("close-button" where
  * Safari draws its X top-left), so a theme can keep its corner clear.
+ * Variant "words": words in place of the icons, "Full screen" and
+ * "Install" (the experimental theme, specs/0023).
  * @type {import("./widget.js").CreateWidget}
  */
 export function fullscreen(_store, opts = {}) {
+  const words = opts.variant === "words";
+  const glyph = (/** @type {string} */ name, /** @type {string} */ text) => (words ? h("span", { text }) : icon(name));
   const button = /** @type {HTMLButtonElement} */ (h("button", { className: "status-button fullscreen-button" }));
   button.type = "button";
   if (opts.id) button.id = opts.id;
   const mode = screenButtonMode();
 
   if (mode === "install") {
-    button.replaceChildren(icon("install"));
+    button.replaceChildren(glyph("install", "Install"));
     button.title = "Install on the Home Screen";
     button.setAttribute("aria-label", "Install");
     button.setAttribute("aria-haspopup", "dialog");
@@ -41,7 +45,7 @@ export function fullscreen(_store, opts = {}) {
 
   const render = () => {
     const on = isFullscreen();
-    button.replaceChildren(icon(on ? "exitFullscreen" : "fullscreen"));
+    button.replaceChildren(glyph(on ? "exitFullscreen" : "fullscreen", "Full screen"));
     button.setAttribute("aria-pressed", String(on));
     button.title = on ? "Leave full screen" : "Full screen";
     button.setAttribute("aria-label", "Full screen");

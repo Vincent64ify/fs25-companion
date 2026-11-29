@@ -28,7 +28,7 @@ export const vehicleName = valueWidget({
 }, "title");
 
 export const speed = valueWidget({
-  label: "Speed", unit: speedUnitOf, icon: "speed", topics: WITH_UNITS,
+  label: "Speed", unit: speedUnitOf, boxUnit: true, icon: "speed", topics: WITH_UNITS,
   read: (store) => num(controlledVehicle(store)?.speed),
   text: (v, store) => `${speedNumber(v, store)} ${speedUnitOf(store)}`, number: speedNumber,
 }, "gauge");
@@ -132,7 +132,7 @@ const tempNumber = (/** @type {number} */ c, /** @type {import("../store.js").St
 
 // read in °C, so the limits stay in °C
 export const engineTemp = valueWidget({
-  label: "Engine temp", unit: (store) => tempUnit(unitsOf(store)), icon: "engineTemp", topics: WITH_UNITS,
+  label: "Engine temp", short: "Temp", unit: (store) => tempUnit(unitsOf(store)), icon: "engineTemp", topics: WITH_UNITS,
   read: (store) => engineTempOf(controlledVehicle(store)),
   text: (v, store) => tempNumber(v, store) + tempUnit(unitsOf(store)), number: tempNumber,
   level: (v) => (v >= LIMITS.tempAlarm ? "alarm" : v >= LIMITS.tempWarn ? "warn" : undefined),

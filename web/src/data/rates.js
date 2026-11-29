@@ -56,6 +56,28 @@ export function fitRate(samples, capacity) {
 }
 
 /**
+ * The lowest and highest rate through the last minute (specs/0023, the
+ * band on Full): the rate of every stretch of RATE_MIN_SPAN_MS in the
+ * samples, those that fit; undefined without one.
+ * @param {Sample[]} samples oldest first, t in ms
+ * @param {number} capacity
+ * @returns {[number, number]|undefined}
+ */
+export function rateRange(samples, capacity) {
+  let lo = Infinity, hi = -Infinity;
+  let end = 0;
+  for (let start = 0; start < samples.length; start++) {
+    while (end < samples.length && samples[end].t - samples[start].t < RATE_MIN_SPAN_MS) end++;
+    if (end >= samples.length) break;
+    const r = fitRate(samples.slice(start, end + 1), capacity);
+    if (r === undefined) continue;
+    lo = Math.min(lo, r);
+    hi = Math.max(hi, r);
+  }
+  return lo <= hi ? [lo, hi] : undefined;
+}
+
+/**
  * Minutes until the tank is empty (rate < 0) or full (rate > 0): full at
  * its weight limit (the Trailer Fill Limit), else at its capacity.
  * @param {{level: number, capacity: number, limit?: number}} fill
@@ -153,6 +175,14 @@ export function createRates(store, now = () => performance.now()) {
     rate(owner, fill, i) {
       const list = levels.get(fillKey(owner, fill, i));
       return list ? fitRate(list, fill.capacity) : undefined;
+    },
+    /**
+     * The lowest and highest rate through the last minute (rateRange).
+     * @param {number|string|undefined} owner @param {any} fill @param {number} i its index
+     */
+    range(owner, fill, i) {
+      const list = levels.get(fillKey(owner, fill, i));
+      return list ? rateRange(list, fill.capacity) : undefined;
     },
     /**
      * Whether the level went up over the last few seconds: filling, even

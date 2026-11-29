@@ -2158,6 +2158,152 @@ test("vehicle screen: a bucket's load picks the target, under the weight limit",
     g_fillTypeManager, g_localPlayer = nil, nil
 end)
 
+-- Experimental theme's Harvester page (specs/0023): the trailers in reach, the pipe --
+
+-- a combine with wheat in its tank and trailers around it, each at x, z
+local function trailerYard()
+    loadVehicles()
+    Companion.Collectors.Vehicles.reset()
+    local at = {}
+    getWorldTranslation = function(node) local p = at[node] or { 0, 0 }; return p[1], 0, p[2] end
+    localDirectionToWorld = function() return 0, 0, -1 end
+    FillType = { UNKNOWN = 0 }
+    g_storeManager, g_brandManager, g_fruitTypeManager = nil, nil, nil
+    g_fillTypeManager = { getFillTypeByIndex = function(_, i)
+        return ({ [3] = { name = "WHEAT", title = "Wheat", massPerLiter = 0.00079 },
+                  [9] = { name = "SLURRY", title = "Slurry" } })[i]
+    end }
+    local combine, cutter, tipper = harvestRig()
+    combine.getOwnerFarmId = function() return 1 end
+    combine.spec_fillUnit = { fillUnits = { { capacity = 9000, fillLevel = 6000, fillType = 3 } } }
+    combine.getDischargeState = function(self) return self.spec_dischargeable.currentDischargeState end
+    combine.getRootVehicle = function() return combine end
+    cutter.getRootVehicle = function() return combine end
+    tipper.getRootVehicle = function() return combine end
+    -- the tipper hangs on the combine: in its own rig, never a trailer in reach
+    tipper.spec_fillUnit = { fillUnits = { { capacity = 4000, fillLevel = 0, fillType = 0 } } }
+    tipper.getFillUnitAllowsFillType = function() return true end
+    tipper.getOwnerFarmId = function() return 1 end
+    at[1] = { 0, 0 }
+    local function trailer(id, x, z, takes, level, farm)
+        local t = { id = id, rootNode = 100 + id, typeName = "trailer",
+            spec_fillUnit = { fillUnits = { { capacity = 20000, fillLevel = level, fillType = level > 0 and takes or 0 } } },
+            getOwnerFarmId = function() return farm or 1 end,
+            getFillUnitAllowsFillType = function(_, unit, ft) return unit == 1 and ft == takes end,
+            getFullName = function() return "Trailer " .. id end }
+        t.getRootVehicle = function() return t end
+        at[t.rootNode] = { x, z }
+        return t
+    end
+    local near = trailer(40, 9, 0, 3, 7000)
+    local list = { combine, cutter, tipper, near,
+        trailer(41, 0, 210, 3, 0), trailer(42, 0, 250, 3, 0), trailer(43, 0, 280, 3, 0),
+        trailer(44, 0, 5, 9, 0), trailer(45, 0, 320, 3, 0), trailer(46, 0, 20, 3, 0, 2) }
+    g_currentMission = { vehicleSystem = { vehicles = list }, missionInfo = {} }
+    return { combine = combine, near = near, at = at, list = list }
+end
+
+local function harvestEntry()
+    local data = Companion.Collectors.Vehicles.collect({})
+    for _, v in ipairs(data.vehicles) do
+        if v.id == data.controlledId then
+            return v
+        end
+    end
+end
+
+test("harvest: the three nearest trailers within 300 m that take the crop, nearest first (specs/0023)", function()
+    trailerYard()
+    local h = harvestEntry().harvest
+    eq(#h.trailers, 3, "three at most")
+    eq(h.trailers[1].id, 40, "the nearest that takes wheat")
+    eq(h.trailers[1].distance, 9)
+    eq(h.trailers[1].fills[1].level, 7000)
+    eq(h.trailers[1].fills[1].capacity, 20000)
+    eq(h.trailers[1].fills[1].fillType, "wheat")
+    eq(h.trailers[1].underPipe, false, "the pipe is in")
+    eq(h.trailers[2].id, 41, "then 210 m (44 takes slurry only, 46 is another farm's, the tipper is in the rig)")
+    eq(h.trailers[3].id, 42, "then 250 m; 280 m is the fourth, 320 m is out of reach")
+    eq(h.pipe.over, false)
+    eq(h.pipe.discharging, false)
+    for _, v in ipairs(Companion.Collectors.Vehicles.collect({}).vehicles) do
+        if v.id ~= 20 then eq(v.harvest, nil, "only the controlled combine") end
+    end
+    g_fillTypeManager, g_localPlayer = nil, nil
+end)
+
+test("harvest: the crop from the last fruit with the tank empty; none known, no trailers (specs/0023)", function()
+    local yard = trailerYard()
+    yard.combine.spec_fillUnit.fillUnits[1] = { capacity = 9000, fillLevel = 0, fillType = 0 }
+    g_fruitTypeManager = { getFillTypeByFruitTypeIndex = function(_, i)
+        return i == 3 and { index = 3, name = "WHEAT", title = "Wheat" } or nil
+    end }
+    eq(harvestEntry().harvest.trailers[1].id, 40, "the last crop threshed")
+    g_fruitTypeManager = nil
+    local h = harvestEntry().harvest
+    eq(#h.trailers, 0, "no crop known: none takes it")
+    eq(h.pipe.over, false)
+    g_fillTypeManager, g_localPlayer = nil, nil
+end)
+
+test("harvest: underPipe and pipe.over from the pipe's target, discharging while crop flows (specs/0023)", function()
+    local yard = trailerYard()
+    local pipe = yard.combine.spec_pipe
+    pipe.targetState, pipe.currentState = 2, 2
+    -- Pipe.lua: the nearest object in the pipe's triggers, by its network id
+    pipe.nearestObjectInTriggers = { objectId = 940, fillUnitIndex = 1 }
+    NetworkUtil = { getObject = function(id) return id == 940 and yard.near or nil end }
+    yard.combine.spec_dischargeable.currentDischargeState = 1
+    local h = harvestEntry().harvest
+    eq(h.trailers[1].underPipe, true, "the pipe's target")
+    eq(h.trailers[2].underPipe, false)
+    eq(h.pipe.over, true)
+    eq(h.pipe.discharging, true)
+    -- the triggers empty: Dischargeable's target object at the current node
+    pipe.nearestObjectInTriggers = { objectId = nil, fillUnitIndex = 0 }
+    yard.combine.spec_dischargeable.currentDischargeNode = { node = 5 }
+    yard.combine.getDischargeTargetObject = function(_, node) return node.node == 5 and yard.near or nil end
+    h = harvestEntry().harvest
+    eq(h.trailers[1].underPipe, true, "the discharge node's target")
+    yard.combine.getDischargeTargetObject = function() return nil end
+    h = harvestEntry().harvest
+    eq(h.trailers[1].underPipe, false, "the game names no target")
+    eq(h.pipe.over, false)
+    -- the pipe in: never over, whatever the game's last target
+    yard.combine.getDischargeTargetObject = function() return yard.near end
+    pipe.targetState = 1
+    yard.combine.spec_dischargeable.currentDischargeState = 0
+    h = harvestEntry().harvest
+    eq(h.trailers[1].underPipe, false, "pipe in")
+    eq(h.pipe.over, false)
+    eq(h.pipe.discharging, false)
+    NetworkUtil = nil
+    g_fillTypeManager, g_localPlayer = nil, nil
+end)
+
+test("harvest: without the target's names, under the pipe is within 4 m with the pipe out (specs/0023)", function()
+    local yard = trailerYard()
+    yard.at[yard.near.rootNode] = { 3.5, 0 }
+    local h = harvestEntry().harvest
+    eq(h.trailers[1].underPipe, false, "pipe in")
+    yard.combine.spec_pipe.targetState = 2
+    h = harvestEntry().harvest
+    eq(h.trailers[1].underPipe, true, "3.5 m, the pipe out")
+    eq(h.pipe.over, true)
+    yard.at[yard.near.rootNode] = { 6, 0 }
+    eq(harvestEntry().harvest.trailers[1].underPipe, false, "6 m")
+    g_fillTypeManager, g_localPlayer = nil, nil
+end)
+
+test("harvest: none on a tractor or a trailer (specs/0023)", function()
+    local yard = trailerYard()
+    g_localPlayer = { getCurrentVehicle = function() return yard.near end }
+    local v = harvestEntry()
+    eq(v.id, 40)
+    eq(v.harvest, nil, "not a combine")
+    g_fillTypeManager, g_localPlayer = nil, nil
+end)
+
 test("vehicle screen: the engine's temperature only, the game has no warning level", function()
     loadVehicles()
     getWorldTranslation = function() return 0, 0, 0 end

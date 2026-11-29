@@ -75,6 +75,102 @@ end
 Parts.vehicleName = vehicleName
 Parts.storeInfo = storeInfo
 
+-- The experimental theme's Harvester page (specs/0023) -----------------------
+-- A combine's trailers in reach and its pipe. The fill units' calls are
+-- verified (getFillUnitAllowsFillType, getFillUnitFreeCapacity); the pipe's
+-- target goes through Api.pipeTarget (unverified).
+
+-- a trailer is in reach this close to the combine, metres; at most this many
+local REACH_M = 300
+local MAX_TRAILERS = 3
+-- without the pipe's target from the game: under the pipe this close, pipe out
+local UNDER_PIPE_M = 4
+-- Dischargeable.DISCHARGE_STATE_OFF
+local DISCHARGE_OFF = 0
+
+-- the fill type index the grain tank takes: what's in it, else the crop the
+-- combine threshed last (FruitTypeManager's fill type for it); nil unknown
+local function tankFillType(vehicle)
+    local unknown = type(FillType) == "table" and FillType.UNKNOWN or 0
+    local units = vehicle.spec_fillUnit ~= nil and vehicle.spec_fillUnit.fillUnits or nil
+    local first = type(units) == "table" and units[1] or nil
+    local fillType = Api.tryCall(vehicle, "getFillUnitFillType", 1)
+    if type(fillType) ~= "number" and type(first) == "table" then
+        fillType = first.fillType
+    end
+    local level = Api.tryCall(vehicle, "getFillUnitFillLevel", 1)
+    if type(level) ~= "number" and type(first) == "table" then
+        level = first.fillLevel
+    end
+    if type(fillType) == "number" and fillType ~= unknown and (level or 0) > 0 then
+        return fillType
+    end
+    local fruit = vehicle.spec_combine.lastValidInputFruitType
+    local desc = type(fruit) == "number" and Api.tryCall(g_fruitTypeManager, "getFillTypeByFruitTypeIndex", fruit) or nil
+    return type(desc) == "table" and type(desc.index) == "number" and desc.index or nil
+end
+
+-- the fill units of a trailer that take the fill type, as its own fills
+local function takingFills(object, fillType)
+    local out = {}
+    for _, f in ipairs(Parts.fillLevels(object) or {}) do
+        if Api.tryCall(object, "getFillUnitAllowsFillType", f.unit, fillType) == true then
+            out[#out + 1] = f
+        end
+    end
+    return out
+end
+
+-- harvest {trailers, pipe} for a combine (spec_combine), else nil: up to
+-- three of the farm's vehicles within 300 m whose fill units take the
+-- tank's crop, not in the combine's own rig, nearest first; underPipe on
+-- the one the pipe pours into (the pipe out)
+local function harvestOf(vehicle, all)
+    if type(vehicle.spec_combine) ~= "table" then
+        return nil
+    end
+    local pipe = vehicle.spec_pipe
+    local pipeOut = type(pipe) == "table" and type(pipe.targetState) == "number" and pipe.targetState > 1
+    local state = Api.tryCall(vehicle, "getDischargeState")
+    if type(state) ~= "number" and type(vehicle.spec_dischargeable) == "table" then
+        state = vehicle.spec_dischargeable.currentDischargeState
+    end
+    local out = { trailers = {}, pipe = { over = false, discharging = type(state) == "number" and state ~= DISCHARGE_OFF } }
+    local fillType = tankFillType(vehicle)
+    if fillType == nil then
+        return out
+    end
+    local root = VehicleState.rootOf(vehicle)
+    local farmId = Api.tryCall(vehicle, "getOwnerFarmId")
+    local found = {}
+    for _, object in ipairs(all) do
+        if object.isDeleted ~= true and object ~= vehicle and VehicleState.rootOf(object) ~= root
+            and not Parts.isPalletOrBag(object) and Api.tryCall(object, "getOwnerFarmId") == farmId then
+            local d = Parts.distanceBetween(vehicle, object)
+            if d ~= nil and d <= REACH_M and Parts.acceptingUnit(object, fillType) ~= nil then
+                found[#found + 1] = { object = object, d = d }
+            end
+        end
+    end
+    table.sort(found, function(a, b) return a.d < b.d end)
+    local known, target = false, nil
+    if pipeOut then
+        known, target = Api.pipeTarget(vehicle)
+    end
+    for i = 1, math.min(#found, MAX_TRAILERS) do
+        local f = found[i]
+        local under = pipeOut and (known and f.object == target or not known and f.d <= UNDER_PIPE_M)
+        out.trailers[i] = {
+            id = f.object.id,
+            distance = Geo.round(f.d, 1),
+            fills = takingFills(f.object, fillType),
+            underPipe = under,
+        }
+        out.pipe.over = out.pipe.over or under
+    end
+    return out
+end
+
 local function vehicleEntry(vehicle, detailed, all)
     local entry = Geo.nodePose(vehicle.rootNode)
     if entry == nil then
@@ -127,6 +223,8 @@ local function vehicleEntry(vehicle, detailed, all)
         entry.yield = Parts.yieldOf(vehicle)
         -- the Vehicle screen: what's on the loader, where it goes
         Parts.loaderDetail(vehicle, entry, all or {})
+        -- the experimental theme's Harvester page (specs/0023)
+        entry.harvest = harvestOf(vehicle, all or {})
     end
     return entry
 end

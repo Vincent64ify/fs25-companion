@@ -61,8 +61,9 @@ export const ing = (/** @type {string} */ word) =>
 export const ERROR_SHOWN_MS = 2000;
 
 /**
- * @param {{label: string, icon: string, tint?: "ok"|"alarm", progressive?: boolean}} def
- *   tint: the icon's colour while off (turn arrows OK, hazard alarm)
+ * @param {{label: string, icon?: string, tint?: "ok"|"alarm", progressive?: boolean}} def
+ *   tint: the icon's colour while off (turn arrows OK, hazard alarm); no
+ *   icon: a key with words only (the experimental theme, specs/0023)
  * @param {() => Promise<CommandResult>} [press] sends the control's command
  * @param {ControlSettle} [settle]
  * @param {ControlHold} [hold] a held control instead of press
@@ -72,9 +73,9 @@ export const ERROR_SHOWN_MS = 2000;
  */
 export function createControl(def, press, settle, hold) {
   const label = h("span", { className: "control-label", text: def.label });
-  let iconEl = icon(def.icon);
+  let iconEl = def.icon ? icon(def.icon) : undefined;
   const el = /** @type {HTMLButtonElement} */ (h("button", { className: "control" },
-    iconEl, label));
+    ...(iconEl ? [iconEl] : []), label));
   el.type = "button";
   if (def.tint) el.dataset.tint = def.tint;
   if (!press && !hold) el.setAttribute("aria-disabled", "true");
@@ -252,7 +253,7 @@ export function createControl(def, press, settle, hold) {
   }
   /** @param {string} next @param {string} [nextIcon] */
   function setLabel(next, nextIcon) {
-    if (nextIcon && nextIcon !== iconName) {
+    if (iconEl && nextIcon && nextIcon !== iconName) {
       iconName = nextIcon;
       const fresh = icon(nextIcon);
       iconEl.replaceWith(fresh);
