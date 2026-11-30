@@ -324,9 +324,9 @@ Protocol v1; the vehicles topic gains fields, no new topic. Mod 0.24.0.
 |---|---|---|
 | a vehicle's fill units, `getFillUnitAllowsFillType`, `getFillUnitFreeCapacity` | FillUnit | verified (GAME-API.md, Vehicle screen) |
 | `spec_pipe.targetState` | Pipe.lua | verified (GAME-API.md, Verified since Phase 0) |
-| `getDischargeState()` | Dischargeable | verified on trailers (GAME-API.md); on a combine's pipe unverified |
-| the pipe's target: `spec_pipe.nearestObjectInTriggers`, else Dischargeable's `getDischargeTargetObject(currentDischargeNode)` | Pipe.lua, Dischargeable.lua | unverified |
-| the crop with the tank empty: `getFillTypeByFruitTypeIndex(lastValidInputFruitType).index` | FruitTypeManager, Combine.lua | unverified (the fruit and the call are the Harvester screen's, verified; `.index` isn't) |
+| `getDischargeState()` | Dischargeable | verified, on trailers and on a combine's pipe (GAME-API.md, A combine's trailers and pipe) |
+| the pipe's target: `spec_pipe.nearestObjectInTriggers`, else Dischargeable's `getDischargeTargetObject(currentDischargeNode)` | Pipe.lua, Dischargeable.lua | verified that one answers (at 6.4 m, past the 4 m fallback); which one is still unverified |
+| the crop with the tank empty: `getFillTypeByFruitTypeIndex(lastValidInputFruitType).index` | FruitTypeManager, Combine.lua | verified (GAME-API.md, A combine's trailers and pipe) |
 | every vehicle's pose and name | vehicles topic | verified (Phase 0) |
 | the steering course, the trail, contracts | specs 0013, 0018, 0021 | verified |
 
@@ -401,7 +401,7 @@ Automated (each a test before the work is called built):
 Live check (mod 0.24.0; restart the game and the companion; Solek, a
 combine on a contract field with Steering Assist, and a tractor with a
 grain trailer):
-- [ ] Settings › theme › Experimental: the chrome shows the same things as
+- [x] Settings › theme › Experimental: the chrome shows the same things as
   New Holland style's, every column key does what it does there, and the
   Map, Tractor page, GPS and Contracts show the note.
 - [ ] Harvesting: the time to full matches the game's fill within a few
@@ -411,9 +411,9 @@ grain trailer):
   the game. Pipe out over it: "PIPE OVER IT · FLOWING", Auto goes Close,
   time to empty. Drive away: amber "NO TRAILER UNDER IT" on the pipe
   line and the Pipe key.
-- [ ] A trailer at the field's edge: its distance in the panel; none in
+- [x] A trailer at the field's edge: its distance in the panel; none in
   300 m: the amber panel, CALL NOW, HARVEST STOPS.
-- [ ] Auto at a lane's end: Close by itself, the ruler numbers the lanes,
+- [x] Auto at a lane's end: Close by itself, the ruler numbers the lanes,
   back to Field on the next lane.
 - [ ] Your own field without a course: north-up, the trail, EDGE.
 - [ ] Both tablets, day and night: everything shows, nothing scrolls.
@@ -463,3 +463,17 @@ grain trailer):
   unloading panel when the trailer fills first, Auto while unloading and
   without a course, the lights' stage and the cruise speed on their keys,
   the clock pill's 44 px key. The live check is open.
+- 2026-11-30: live check, part 1 (Solek, contract field 131 in
+  sunflowers, MF Beta 7360 AL4, JCB Fastrac with a Bunning Series 200;
+  the tank was topped up with the development controls, as the field ran
+  short). Passed: the chrome, every column key, the notes (1); a trailer
+  at the edge and none in 300 m (4); Auto at a lane's end (5). Open:
+  (2) time to full matched the game within 2 s while filling steadily,
+  and the call bug and ticks moved, but the "full" diamond landed one
+  headland turn early (the turn cuts no crop); Vincent to decide. (3) the
+  home spot, %, room (3.1 tanks, then 32 % with 2.1 spare), FLOWING and
+  the amber pipe line and key all matched, but no time to empty showed
+  during a 37 s unload, and Auto going Close for the unload wasn't seen
+  (the map was Close already). Findings in docs/NEXT.md. The pipe's
+  target, `getDischargeState()` on a combine and the empty tank's crop
+  moved to GAME-API.md. Still to do: 2 and 3 again, 6 and 7.

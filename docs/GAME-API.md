@@ -26,6 +26,7 @@ Contents:
   mode, the course, the steering key and its press, and
   [the course's lanes](#the-course-mod-0220-live-checked-2026-11-23) and
   [its settings](#the-settings-mod-0230-live-checked-2026-11-25)
+- [A combine's trailers and pipe](#a-combines-trailers-and-pipe-mod-0240-live-checked-2026-11-30)
 - [Not verified yet](#not-verified-yet)
 
 ---
@@ -792,6 +793,23 @@ the Fendt 728 on field 119 and the Valtra S 286 on field 150; spikes
 - **Spike only:** `setAIModeSelection` keeps the old mode's values (the
   mod doesn't call it).
 
+## A combine's trailers and pipe (mod 0.24.0, live-checked 2026-11-30)
+
+Spec 0023, on Solek field 131 with an MF Beta 7360 AL4 and a Bunning
+Series 200.
+
+- **The pipe's target:** `Api.pipeTarget` found the trailer at 6.4 m, so
+  past the 4 m fallback: `harvest.pipe.over` and the trailer's `underPipe`
+  turned true the moment the pipe was out over it, and false 17 m away.
+  Which of its two names answered is still open (see below).
+- **`getDischargeState()` on a combine:** non-zero while crop flows from
+  the pipe (07:19:40), 0 again the moment the tank is empty (37 s for
+  8,600 l, about 15 kl/min).
+- **The crop with the tank empty:** `getFillTypeByFruitTypeIndex(lastValidInputFruitType).index`
+  gives the crop (`sunflower`, "Sunflowers") at 0 l.
+- **Fill rates seen:** about 1,000 l/min in sunflowers at 9.9 km/h with a
+  6 m header; next to nothing while turning on a worked headland.
+
 ## Not verified yet
 
 Read by the mod behind `mod/src/Api.lua`'s guards, but not recorded above
@@ -799,15 +817,12 @@ as confirmed: a wrong guess leaves the value out. Some have run live for
 weeks without anyone writing it down; they stay here until a live check
 says so.
 
-- **A combine's trailers and pipe (spec 0023, mod 0.24.0):** not yet
-  live-checked. The pipe's target: `spec_pipe.nearestObjectInTriggers`
-  (its `objectId`, through `NetworkUtil.getObject`), else Dischargeable's
-  `getDischargeTargetObject(spec_dischargeable.currentDischargeNode)`;
-  without either name, under the pipe is a trailer within 4 m with the pipe
-  out. `getDischargeState()` on a combine (verified on trailers). The
-  crop's fill type with the tank empty: `getFillTypeByFruitTypeIndex`'s
-  `index`. All through `Api.pipeTarget` and the vehicles collector's
-  guards; the details are in [spec 0023](../specs/0023-experimental-theme-harvester.md).
+- **Which name finds the pipe's target (spec 0023, mod 0.24.0):** one of
+  `spec_pipe.nearestObjectInTriggers` (its `objectId`, through
+  `NetworkUtil.getObject`) or Dischargeable's
+  `getDischargeTargetObject(spec_dischargeable.currentDischargeNode)`
+  answered live ([above](#a-combines-trailers-and-pipe-mod-0240-live-checked-2026-11-30)),
+  but nothing logged which.
 - **macOS:** nothing here has been seen on a Mac.
 - **Env:** the weather (`getWeatherTypeAtTime`, the temperatures) and each
   farm's money (`g_farmManager`).
