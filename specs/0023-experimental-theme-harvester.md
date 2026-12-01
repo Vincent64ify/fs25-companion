@@ -1,6 +1,6 @@
 # 0023: Experimental theme: its chrome and the Harvester page
 
-Status: built
+Status: live-checked
 Mod: 0.24.1 · Started: 2026-11-29 · Design: the canvas
 [Harvester: experimental](https://claude.ai/artifact/P5R8fKd2piTmGiMZ5mf3qG)
 (private, on claude.ai; version 5, at 1158 × 676 and 1180 × 820, day and
@@ -351,7 +351,7 @@ Protocol v1; the vehicles topic gains fields, no new topic. Mod 0.24.0.
 | a vehicle's fill units, `getFillUnitAllowsFillType`, `getFillUnitFreeCapacity` | FillUnit | verified (GAME-API.md, Vehicle screen) |
 | `spec_pipe.targetState` | Pipe.lua | verified (GAME-API.md, Verified since Phase 0) |
 | `getDischargeState()` | Dischargeable | verified, on trailers and on a combine's pipe (GAME-API.md, A combine's trailers and pipe) |
-| the pipe's target: `spec_pipe.nearestObjectInTriggers`, else Dischargeable's `getDischargeTargetObject(currentDischargeNode)` | Pipe.lua, Dischargeable.lua | verified that one answers (at 6.4 m, past the 4 m fallback); which one is still unverified |
+| the pipe's target: `spec_pipe.nearestObjectInTriggers`, else Dischargeable's `getDischargeTargetObject(currentDischargeNode)` | Pipe.lua, Dischargeable.lua | verified: `nearestObjectInTriggers` answers (mod 0.24.1's log, 2026-12-01); `getDischargeTargetObject` not seen answering |
 | the crop with the tank empty: `getFillTypeByFruitTypeIndex(lastValidInputFruitType).index` | FruitTypeManager, Combine.lua | verified (GAME-API.md, A combine's trailers and pipe) |
 | every vehicle's pose and name | vehicles topic | verified (Phase 0) |
 | the steering course, the trail, contracts | specs 0013, 0018, 0021 | verified |
@@ -450,7 +450,7 @@ grain trailer):
   back to Field on the next lane.
 - [x] Your own field without a course: north-up, the trail, EDGE.
 - [x] Both tablets, day and night: everything shows, nothing scrolls.
-- [ ] Mod 0.24.1 (restart the game): with the pipe out over a trailer, the
+- [x] Mod 0.24.1 (restart the game): with the pipe out over a trailer, the
   log names the pipe target's name once; a trailer at its Trailer Fill
   Limit reads amber "Full / trailer full" with "TRAILER FULL" on the
   timeline; the headland rounds show on the map as on the GPS screen.
@@ -562,3 +562,16 @@ grain trailer):
   pytest and `test.html` are all green, and the map was checked on the
   live field 124. Status back to built until the new live check (mod
   0.24.1) is run.
+- 2026-12-01: live check of mod 0.24.1 (same rig, field 124).
+  - The headland round on the map matched the GPS screen, including the
+    notch; the ruler read "1/2/7".
+  - With the pipe over the Brantner, the log named
+    `nearestObjectInTriggers` (moved to GAME-API.md).
+  - An unload of 13.0 kL into a trailer with 9.2 kL of room stopped at
+    its MAX (97 %) with 3.8 kL left in the combine. The panel then read
+    amber "Full / trailer full / no room for the crop" with no bracket.
+  - Harvesting on with that trailer in reach, the timeline showed CALL
+    5:51, FULL 8:04, the dashed amber "TRAILER FULL" and "TANK FULL ·
+    HARVEST STOPS".
+
+  Every live check passed.

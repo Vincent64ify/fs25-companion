@@ -801,7 +801,10 @@ Series 200.
 - **The pipe's target:** `Api.pipeTarget` found the trailer at 6.4 m, so
   past the 4 m fallback: `harvest.pipe.over` and the trailer's `underPipe`
   turned true the moment the pipe was out over it, and false 17 m away.
-  Which of its two names answered is still open (see below).
+  The name that answers is Pipe.lua's `spec_pipe.nearestObjectInTriggers`
+  (its `objectId` through `NetworkUtil.getObject`): mod 0.24.1's log said
+  so on 2026-12-01 (a CR11 over a Brantner TR 34090/2). Dischargeable's
+  `getDischargeTargetObject` stays the fallback, not seen answering.
 - **`getDischargeState()` on a combine:** non-zero while crop flows from
   the pipe (07:19:40), 0 again the moment the tank is empty (37 s for
   8,600 l, about 15 kl/min).
@@ -825,12 +828,6 @@ as confirmed: a wrong guess leaves the value out. Some have run live for
 weeks without anyone writing it down; they stay here until a live check
 says so.
 
-- **Which name finds the pipe's target (spec 0023, mod 0.24.0):** one of
-  `spec_pipe.nearestObjectInTriggers` (its `objectId`, through
-  `NetworkUtil.getObject`) or Dischargeable's
-  `getDischargeTargetObject(spec_dischargeable.currentDischargeNode)`
-  answered live ([above](#a-combines-trailers-and-pipe-mod-0240-live-checked-2026-11-30)),
-  but nothing logged which.
 - **macOS:** nothing here has been seen on a Mac.
 - **Env:** the weather (`getWeatherTypeAtTime`, the temperatures) and each
   farm's money (`g_farmManager`).
