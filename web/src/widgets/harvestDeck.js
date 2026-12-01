@@ -22,10 +22,10 @@
 // field outlines and the trail (data/coverage.js) without a course.
 
 import {
-  cabOf, controlledVehicle, fieldAt, fillsOf, implementById, insideOutline,
+  cabOf, controlledVehicle, fieldAt, fillsOf, fillStop, implementById, insideOutline,
 } from "../data/selectors.js";
-import { countsOf, courseOf, createGpsTimes, fillOf, lengthOf, offsetLine, progressAlong, roundLoopsOf, runOut, stateOf,
-  widthOf } from "../data/gps.js";
+import { countsOf, courseOf, createGpsTimes, fillOf, lengthOf, offsetLine, progressAlong, roundLoopsOf, roundRuns, runOut,
+  stateOf, widthOf } from "../data/gps.js";
 import { callPoint, clockText, cutAlong, edgeAhead, fitsTank, fullBand, labelSides, minuteTicks, pathAhead, pointAlong, roomOf,
   tickStep, TICK_GAP_PX, timelineAt, timeToEmpty, timeToFull, TIMELINE_S, TIMELINE_TICKS } from "../data/harvestForecast.js";
 import { minutesText, ratesOf } from "../data/rates.js";
@@ -90,6 +90,17 @@ const pointsAttr = (pts) => {
   for (let i = 0; i + 1 < pts.length; i += 2) out.push(`${n1(pts[i])},${n1(pts[i + 1])}`);
   return out.join(" ");
 };
+/**
+ * A closed loop moved `d` metres to its left (− to its right), mitred at
+ * every corner, the first one too: a headland round's edge.
+ * @param {number[]} pts the loop, not closed on its first point @param {number} d
+ */
+export function loopEdge(pts, d) {
+  const n = pts.length;
+  const wrapped = [pts[n - 2], pts[n - 1], ...pts, pts[0], pts[1]];
+  return offsetLine(wrapped, d).slice(2, -2);
+}
+
 /** "7.3 kL", "650 L" (litres as the game shows them). @param {number} litres */
 export const litresText = (litres) => (Math.abs(litres) >= 1000 ? `${(litres / 1000).toFixed(1)} kL` : `${Math.round(litres)} L`);
 
@@ -185,14 +196,17 @@ export function pinToEdge(x, y, w, hgt, inset = PIN_INSET) {
 
 /**
  * The lanes' numbers on the ruler: each lane (by its first piece) whose
- * middle is in the box's height, where it is, and the one you're on.
+ * middle is in the box's height, where it is, and the one you're on. Lanes
+ * on one row (the game numbers a row cut by a notch twice) share a label,
+ * "6/7".
  * @param {SteeringCourse} c @param {DeckView} view @param {number} hgt
- * @returns {{n: number, y: number, current: boolean}[]}
+ * @returns {{n: string, y: number, current: boolean}[]}
  */
 export function rulerLanes(c, view, hgt) {
   const on = countsOf(c).on;
   const seen = new Set();
-  const out = [];
+  /** @type {{lane: number, y: number, current: boolean}[]} */
+  const lanes = [];
   for (const s of c.segments) {
     if (typeof s.lane !== "number" || seen.has(s.lane) || s.pts.length < 4) continue;
     seen.add(s.lane);
@@ -200,9 +214,22 @@ export function rulerLanes(c, view, hgt) {
     const mid = s.pts.length >= 6 ? [s.pts[m], s.pts[m + 1]] : [(s.pts[0] + s.pts[2]) / 2, (s.pts[1] + s.pts[3]) / 2];
     const y = toScreen(view, mid[0], mid[1])[1];
     if (y < 8 || y > hgt - 8) continue;
-    out.push({ n: s.lane, y, current: on?.kind === "lane" && on.n === s.lane });
+    lanes.push({ lane: s.lane, y, current: on?.kind === "lane" && on.n === s.lane });
   }
-  return out.sort((p, q) => p.n - q.n);
+  // down the box; a lane less than half a lane's height from the one above
+  // is on its row (field 124 numbers the short lanes by its notch 1 and 2, on lane 7's row)
+  lanes.sort((p, q) => p.y - q.y);
+  const row = Math.max(4, (widthOf(c) * view.k) / 2);
+  /** @type {{lanes: number[], y: number, current: boolean}[]} */
+  const rows = [];
+  for (const l of lanes) {
+    const last = rows[rows.length - 1];
+    if (last && l.y - last.y < row) {
+      last.lanes.push(l.lane);
+      last.current ||= l.current;
+    } else rows.push({ lanes: [l.lane], y: l.y, current: l.current });
+  }
+  return rows.map((r) => ({ n: r.lanes.sort((a, b) => a - b).join("/"), y: r.y, current: r.current }));
 }
 
 /**
@@ -295,6 +322,14 @@ export function keyWrong(id, v, cab) {
 const trailerFill = (t) => /** @type {FillLevel|undefined} */ ((t.fills || []).find((f) => f && f.capacity > 0));
 
 /**
+ * A trailer with no room for the crop: the game's MAX (the Trailer Fill
+ * Limit reached), or under 0.5 % of it free to where it stops.
+ * @param {FillLevel} fill
+ */
+export const trailerIsFull = (fill) =>
+  /** @type {any} */ (fill).maxReached === true || fillStop(fill) - fill.level < fill.capacity * 0.005;
+
+/**
  * The trailer panel: the trailer under the pipe, else the nearest; where it
  * is, its fill, one tankful on its scale, its room; the pipe; the others.
  * @param {{harvest: VehicleHarvest|undefined, names: (id: number|string) => {name?: string, x?: number, z?: number}|undefined,
@@ -319,11 +354,15 @@ export function trailerPanel({ harvest, names, tank, perMin, unloading, pipeOut,
     : outside ? `At the edge · ${d} m` : `${d} m away`;
   const pct = (100 * fill.level) / fill.capacity;
   const flowing = unloading && t.underPipe;
+  // at its stop (the capacity, or the Trailer Fill Limit): no room for any crop
+  const full = trailerIsFull(fill);
   /** one tankful (or, unloading, what's in the tank) on the trailer's scale */
-  const bracket = tank ? { from: pct, to: Math.min(100, pct + (100 * (flowing ? tank.level : tank.capacity)) / fill.capacity),
+  const bracket = tank && !full ? { from: pct, to: Math.min(100, pct + (100 * (flowing ? tank.level : tank.capacity)) / fill.capacity),
     label: flowing ? "This tank" : "1 tank" } : undefined;
   let room;
-  if (tank && flowing) {
+  if (full && !flowing) {
+    room = { big: "Full", unit: "trailer full", sub: "no room for the crop", tone: "amber" };
+  } else if (tank && flowing) {
     const f = fitsTank(fill, tank);
     room = f.fits
       ? { big: "Fits", unit: "the whole tank", sub: `${fmt(f.spare, 1)} tank spare after`, tone: "green" }
@@ -343,15 +382,17 @@ export function trailerPanel({ harvest, names, tank, perMin, unloading, pipeOut,
 }
 
 /**
- * The timeline's marks, in time order, and the trailer's room under it.
- * @param {{call: number|undefined, callPassed: boolean, inReach: boolean, laneEnd: number|undefined, edge: number|undefined,
- *   full: number|undefined, band: [number, number]|undefined, empty: number|undefined,
+ * The timeline's marks, in time order, and the trailer's room under it. A
+ * trailer in reach that's full counts as none: call one, harvest stops.
+ * @param {{call: number|undefined, callPassed: boolean, inReach: boolean, trailerFull?: boolean, laneEnd: number|undefined,
+ *   edge: number|undefined, full: number|undefined, band: [number, number]|undefined, empty: number|undefined,
  *   room: {seconds: number, label: string}|undefined}} s seconds from now
  */
-export function timelineOf({ call, callPassed, inReach, laneEnd, edge, full, band, empty, room }) {
+export function timelineOf({ call, callPassed, inReach, trailerFull = false, laneEnd, edge, full, band, empty, room }) {
+  const none = !inReach || (trailerFull && !room);
   /** @type {{id: string, seconds: number, label: string, kind: "call"|"bar"|"diamond", tone: string, band?: [number, number]}[]} */
   const marks = [];
-  if (callPassed && !inReach) marks.push({ id: "call", seconds: 0, label: "Call now", kind: "call", tone: "amber" });
+  if (callPassed && none) marks.push({ id: "call", seconds: 0, label: "Call now", kind: "call", tone: "amber" });
   else if (call !== undefined && call > 0) marks.push({ id: "call", seconds: call, label: `Call ${clockText(call)}`, kind: "call", tone: "cyan" });
   if (laneEnd !== undefined) marks.push({ id: "laneEnd", seconds: laneEnd, label: `Lane end ${clockText(laneEnd)}`, kind: "bar", tone: "ink" });
   else if (edge !== undefined) marks.push({ id: "edge", seconds: edge, label: `Edge ${clockText(edge)}`, kind: "bar", tone: "ink" });
@@ -361,8 +402,10 @@ export function timelineOf({ call, callPassed, inReach, laneEnd, edge, full, ban
   /** @type {{to: number|undefined, label: string, tone: "green"|"amber", dashed: boolean, arrow: boolean}|undefined} */
   let bar;
   if (room) bar = { to: Math.min(room.seconds, TIMELINE_S), label: room.label, tone: "green", dashed: false, arrow: room.seconds > TIMELINE_S };
-  else if (!inReach && full !== undefined) bar = { to: Math.min(full, TIMELINE_S), label: "No trailer ≤ 300 m", tone: "amber", dashed: true, arrow: false };
-  const stops = !inReach && full !== undefined && full < TIMELINE_S ? { from: full, label: "Tank full · harvest stops" } : undefined;
+  else if (none && full !== undefined) {
+    bar = { to: Math.min(full, TIMELINE_S), label: inReach ? "Trailer full" : "No trailer ≤ 300 m", tone: "amber", dashed: true, arrow: false };
+  }
+  const stops = none && full !== undefined && full < TIMELINE_S ? { from: full, label: "Tank full · harvest stops" } : undefined;
   return { marks: shown, bar, stops };
 }
 
@@ -541,15 +584,20 @@ export function harvestDeck(store, opts = {}) {
   const clip = svg("clipPath", { id: clipId, clipPathUnits: "userSpaceOnUse" });
   const clipPoly = svg("polygon");
   clip.append(clipPoly);
-  defs.append(clip);
+  // the lanes are cut flush by the headland rounds (as on the GPS screen): the field less the rounds' strips
+  const maskId = `${clipId}-rounds`;
+  const roundsMask = svg("mask", { id: maskId, maskUnits: "userSpaceOnUse", maskContentUnits: "userSpaceOnUse" });
+  defs.append(clip, roundsMask);
   const world = svg("g", { class: "hd-world" });
   const cropEl = svg("polygon", { class: "hd-crop-area" });
   const stubble = svg("g", { class: "hd-stubble", "clip-path": `url(#${clipId})` });
   const behind = svg("polyline", { class: "hd-behind", "clip-path": `url(#${clipId})` });
   const lines = svg("g", { class: "hd-lines", "clip-path": `url(#${clipId})` });
+  // the rounds: their worked part in stubble, each one's two edges
+  const roundsEl = svg("g", { class: "hd-rounds", "clip-path": `url(#${clipId})` });
   const edgeEl = svg("polygon", { class: "hd-edge" });
   const pathEl = svg("polyline", { class: "hd-path" });
-  world.append(cropEl, stubble, behind, lines, edgeEl, pathEl);
+  world.append(cropEl, stubble, behind, lines, roundsEl, edgeEl, pathEl);
   const marksEl = svg("g", { class: "hd-marks" });
   const rigEl = svg("g", { class: "hd-rig" });
   map.append(defs, world, marksEl, rigEl);
@@ -634,7 +682,8 @@ export function harvestDeck(store, opts = {}) {
     clipPoly.setAttribute("points", pts);
     cropEl.setAttribute("points", pts);
     edgeEl.setAttribute("points", pts);
-    let stub = "", hair = "";
+    let stub = "", hair = "", rounds = "", cuts = "";
+    const loops = c ? roundLoopsOf(c).filter((l) => l.pts.length >= 6) : [];
     if (c) {
       const w = widthOf(c);
       for (const s of c.segments) {
@@ -643,10 +692,22 @@ export function harvestDeck(store, opts = {}) {
         if (stateOf(c, done, s) === "done") stub += `<polyline points="${pointsAttr(run)}" stroke-width="${w}"/>`;
         hair += `<polyline points="${pointsAttr(offsetLine(run, w / 2))}"/><polyline points="${pointsAttr(offsetLine(run, -w / 2))}"/>`;
       }
-      for (const loop of roundLoopsOf(c)) {
-        if (loop.pieces.every((i) => done.has(i) && c.current?.i !== i)) {
-          stub += `<polygon points="${pointsAttr(loop.pts)}" stroke-width="${w}" fill="none"/>`;
+      // each round as on the GPS screen (roundRuns): its worked runs in stubble, cut on the
+      // bisectors at their joints; then its two edges, half a width either side
+      let k = 0;
+      for (const loop of loops) {
+        const pts = pointsAttr(loop.pts);
+        for (const run of roundRuns(loop, loop.pieces.map((i) => stateOf(c, done, /** @type {any} */ ({ i }))), w)) {
+          if (run.state !== "done") continue;
+          if (run.sector) {
+            const id = `${clipId}-run-${k++}`;
+            rounds += `<clipPath id="${id}" clipPathUnits="userSpaceOnUse"><polygon points="${pointsAttr(run.sector)}"/></clipPath>`
+              + `<polygon class="hd-round-done" points="${pts}" stroke-width="${w}" clip-path="url(#${id})"/>`;
+          } else rounds += `<polygon class="hd-round-done" points="${pts}" stroke-width="${w}"/>`;
         }
+        rounds += `<polygon class="hd-round-edge" points="${pointsAttr(loopEdge(loop.pts, w / 2))}"/>`
+          + `<polygon class="hd-round-edge" points="${pointsAttr(loopEdge(loop.pts, -w / 2))}"/>`;
+        cuts += `<polygon points="${pts}" fill="none" stroke="#000" stroke-width="${w}" stroke-linejoin="miter" stroke-miterlimit="4"/>`;
       }
     } else {
       for (const t of coverage.trails(fieldId)) {
@@ -655,6 +716,23 @@ export function harvestDeck(store, opts = {}) {
     }
     stubble.innerHTML = stub;
     lines.innerHTML = hair;
+    roundsEl.innerHTML = rounds;
+    // the lanes' stubble and lines stop flush at the rounds
+    if (loops.length) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let i = 0; i + 1 < boundary.length; i += 2) {
+        x0 = Math.min(x0, boundary[i]); x1 = Math.max(x1, boundary[i]); z0 = Math.min(z0, boundary[i + 1]); z1 = Math.max(z1, boundary[i + 1]);
+      }
+      const pad = 50;
+      for (const [k, v] of Object.entries({ x: x0 - pad, y: z0 - pad, width: x1 - x0 + 2 * pad, height: z1 - z0 + 2 * pad })) {
+        roundsMask.setAttribute(k, String(v));
+      }
+      roundsMask.innerHTML = `<polygon points="${pts}" fill="#fff"/>${cuts}`;
+      for (const el of [stubble, lines]) el.setAttribute("mask", `url(#${maskId})`);
+    } else {
+      roundsMask.innerHTML = "";
+      for (const el of [stubble, lines]) el.removeAttribute("mask");
+    }
   }
 
   /** Put the world in a view, gliding when the view itself changed (not just the rig moving in it). */
@@ -793,6 +871,8 @@ export function harvestDeck(store, opts = {}) {
     if (panel.bracket) {
       trlBracket.style.bottom = `${panel.bracket.from}%`;
       trlBracket.style.height = `${panel.bracket.to - panel.bracket.from}%`;
+      // too short for its label beside it: the label goes under it
+      trlBracket.dataset.short = String(panel.bracket.to - panel.bracket.from < 12);
       /** @type {HTMLElement} */ (trlBracket.firstElementChild).textContent = panel.bracket.label;
       trlRest.style.bottom = `${panel.bracket.to}%`;
       trlRest.style.height = `${100 - panel.bracket.to}%`;
@@ -814,15 +894,16 @@ export function harvestDeck(store, opts = {}) {
     const best = harvest?.trailers?.find((t) => t.underPipe) || harvest?.trailers?.[0];
     const bestFill = best ? trailerFill(best) : undefined;
     const r = bestFill && fill ? roomOf(bestFill, fill, perMin) : undefined;
+    const trailerFull = !!bestFill && trailerIsFull(bestFill);
     let roomBar;
     if (r && unloading && fill && bestFill) {
       const f = fitsTank(bestFill, fill);
       roomBar = toEmpty !== undefined ? { seconds: toEmpty, label: f.fits ? `After this tank · room for ${fmt(f.spare, 1)} more` : "Trailer full first" } : undefined;
-    } else if (r?.minutes !== undefined) {
+    } else if (r?.minutes !== undefined && !trailerFull) {
       roomBar = { seconds: r.minutes * 60, label: `Trlr room · ${Math.round(r.minutes)} min of crop` };
     }
     const tl = timelineOf({
-      call: filling ? call?.seconds : undefined, callPassed: harvesting && !unloading && call?.seconds === 0, inReach,
+      call: filling ? call?.seconds : undefined, callPassed: harvesting && !unloading && call?.seconds === 0, inReach, trailerFull,
       laneEnd: path?.laneEnd !== undefined && moving ? path.laneEnd / mps : undefined,
       edge: edge !== undefined && moving ? edge / mps : undefined,
       full: toFull, band: filling && fill ? fullBand(fill, range) : undefined, empty: toEmpty,
@@ -855,13 +936,19 @@ export function harvestDeck(store, opts = {}) {
     const lane = course && rig ? fillOf(course, rig) : undefined;
     behind.setAttribute("points", lane && lane.pts.length >= 4 ? pointsAttr(lane.pts) : "");
     behind.setAttribute("stroke-width", String(laneW));
+    // on a lane it stops flush at the rounds too; on a round the mask would hide it all
+    const onLane = countsOf(course || /** @type {any} */ ({ segments: [] })).on?.kind === "lane";
+    if (onLane && roundsMask.firstChild) behind.setAttribute("mask", `url(#${maskId})`);
+    else behind.removeAttribute("mask");
     // the ruler, Close only
     ruler.hidden = !close || !course;
     ruler.dataset.side = side > 0 ? "right" : "left";
     if (close && course) {
       ruler.replaceChildren(...rulerLanes(course, view, mapH).map((l) => {
-        const n = h("span", { text: String(l.n) });
+        const n = h("span", { text: l.n });
         n.style.top = `${l.y}px`;
+        // "1/2/7" in the 34 px ruler: a smaller size
+        if (l.n.length > 3) n.dataset.long = "true";
         if (l.current) n.dataset.current = "true";
         return n;
       }));

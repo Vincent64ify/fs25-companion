@@ -153,9 +153,15 @@ local function harvestOf(vehicle, all)
         end
     end
     table.sort(found, function(a, b) return a.d < b.d end)
-    local known, target = false, nil
+    local known, target, via = false, nil, nil
     if pipeOut then
-        known, target = Api.pipeTarget(vehicle)
+        known, target, via = Api.pipeTarget(vehicle)
+    end
+    -- which of Api.pipeTarget's names found it, once each, for GAME-API.md
+    local logged = Companion.Collectors.Vehicles.pipeVia
+    if via ~= nil and logged ~= nil and not logged[via] then
+        logged[via] = true
+        print("[FS25_Companion] pipe target via " .. via)
     end
     for i = 1, math.min(#found, MAX_TRAILERS) do
         local f = found[i]
@@ -240,6 +246,8 @@ end
 Companion.Collectors.Vehicles = {
     topic = "vehicles",
     interval = 500,
+    -- the names Api.pipeTarget found a target by, logged once a session
+    pipeVia = {},
     reset = function()
         names = {}
         storeInfos = {}

@@ -705,8 +705,8 @@ end
 -- Pipe.lua's spec_pipe.nearestObjectInTriggers (its objectId, a network id
 -- for NetworkUtil.getObject), else Dischargeable's
 -- getDischargeTargetObject(spec_dischargeable.currentDischargeNode).
--- Returns known (false when neither name is there: the caller guesses)
--- and the object, nil when the game names none.
+-- Returns known (false when neither name is there: the caller guesses),
+-- the object, nil when the game names none, and the name that found it.
 function Api.pipeTarget(vehicle)
     local known = false
     local near = type(vehicle.spec_pipe) == "table" and vehicle.spec_pipe.nearestObjectInTriggers or nil
@@ -715,7 +715,7 @@ function Api.pipeTarget(vehicle)
         if near.objectId ~= nil then
             local object = tryStatic(NetworkUtil, "getObject", near.objectId)
             if type(object) == "table" then
-                return true, object
+                return true, object, "nearestObjectInTriggers"
             end
         end
     end
@@ -723,7 +723,10 @@ function Api.pipeTarget(vehicle)
     local node = type(spec) == "table" and spec.currentDischargeNode or nil
     if node ~= nil and type(vehicle.getDischargeTargetObject) == "function" then
         local object = Api.tryCall(vehicle, "getDischargeTargetObject", node)
-        return true, type(object) == "table" and object or nil
+        if type(object) == "table" then
+            return true, object, "getDischargeTargetObject"
+        end
+        return true, nil
     end
     return known, nil
 end

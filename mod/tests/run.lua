@@ -2281,6 +2281,31 @@ test("harvest: underPipe and pipe.over from the pipe's target, discharging while
     g_fillTypeManager, g_localPlayer = nil, nil
 end)
 
+test("harvest: the name that found the pipe's target is logged once each (specs/0023)", function()
+    local yard = trailerYard()
+    local pipe = yard.combine.spec_pipe
+    pipe.targetState, pipe.currentState = 2, 2
+    pipe.nearestObjectInTriggers = { objectId = 940, fillUnitIndex = 1 }
+    NetworkUtil = { getObject = function(id) return id == 940 and yard.near or nil end }
+    Companion.Collectors.Vehicles.pipeVia = {}
+    local printed, oldPrint = {}, print
+    print = function(s) printed[#printed + 1] = s end
+    harvestEntry()
+    harvestEntry()
+    pipe.nearestObjectInTriggers = { objectId = nil, fillUnitIndex = 0 }
+    yard.combine.spec_dischargeable.currentDischargeNode = { node = 5 }
+    yard.combine.getDischargeTargetObject = function() return yard.near end
+    harvestEntry()
+    yard.combine.getDischargeTargetObject = function() return nil end
+    harvestEntry()
+    print = oldPrint
+    eq(#printed, 2, "once per name, only when it found one")
+    eq(printed[1], "[FS25_Companion] pipe target via nearestObjectInTriggers")
+    eq(printed[2], "[FS25_Companion] pipe target via getDischargeTargetObject")
+    NetworkUtil = nil
+    g_fillTypeManager, g_localPlayer = nil, nil
+end)
+
 test("harvest: without the target's names, under the pipe is within 4 m with the pipe out (specs/0023)", function()
     local yard = trailerYard()
     yard.at[yard.near.rootNode] = { 3.5, 0 }

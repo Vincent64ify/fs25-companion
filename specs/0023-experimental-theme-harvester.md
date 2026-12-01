@@ -1,7 +1,7 @@
 # 0023: Experimental theme: its chrome and the Harvester page
 
-Status: live-checked
-Mod: 0.24.0 · Started: 2026-11-29 · Design: the canvas
+Status: built
+Mod: 0.24.1 · Started: 2026-11-29 · Design: the canvas
 [Harvester: experimental](https://claude.ai/artifact/P5R8fKd2piTmGiMZ5mf3qG)
 (private, on claude.ai; version 5, at 1158 × 676 and 1180 × 820, day and
 night; rounds 2 and 3 approved by Vincent on 2026-11-29). Round 1, five
@@ -194,7 +194,9 @@ Nothing scrolls at 1158 × 676 or 1180 × 820.
   - **Close view:** about 13 lanes across the box's short side, never
     under 45 m. The combine sits a third of the way in from where it came.
     A lane ruler runs on the frame's ahead side (34 px), with each lane in
-    view numbered and yours boxed in cyan.
+    view numbered and yours boxed in cyan. Lanes on one row share a label
+    ("1/2/7": field 124 numbers the short lanes by its notch 1 and 2, on
+    lane 7's row), a size smaller when it's long.
   - **Auto:** follows spec 0021's rules: Field while you work a lane;
     Close from a lane's last 40 m, through the turn, and back once you're
     settled for 3 s. Zoom only when lanes are under 16 px in Field.
@@ -206,8 +208,11 @@ Nothing scrolls at 1158 × 676 or 1180 × 820.
   - **What's drawn:**
     - the field's outline (ink, 2 px);
     - the crop still to do, with hairlines between lanes;
-    - stubble where it's worked (the course's done lanes, its rounds done
-      whole, and this lane behind you; without a course, the trail);
+    - the headland rounds as on the GPS screen: each round's two edges as
+      hairlines, and the lanes' hairlines and stubble cut flush where the
+      rounds begin;
+    - stubble where it's worked (the course's done lanes, its rounds' done
+      pieces, and this lane behind you; without a course, the trail);
     - the combine as a symbol heading where it drives (header bar and
       body; the pipe folded along it while in);
     - the trailer's home spot, a dashed box beside the combine on the
@@ -241,13 +246,16 @@ Nothing scrolls at 1158 × 676 or 1180 × 820.
   - **Tape:** a vertical tape like the tank's, filled to the trailer's %.
     A green bracket beside it spans one tankful on the trailer's own scale
     ("1 TANK"; "THIS TANK" while unloading), and a dashed bracket shows
-    what's left after it.
+    what's left after it. A short bracket has its label under it; a full
+    trailer has none.
   - **Room:** beside the tape, big and green, "1.7" with "TANKS OF ROOM"
     and "≈ 24 min of crop" under it. Room is the trailer's free litres
     ÷ the tank's capacity; the minutes are its free litres ÷ the fill
     rate. While unloading it says "Fits / the whole tank / 0.5 tank spare
     after", or amber "Full / Trailer full first / 0.2 tank stays in the
-    combine" when it isn't.
+    combine" when it isn't. A trailer at its stop (its capacity, or the
+    Trailer Fill Limit: the game's MAX) reads amber "Full / trailer full /
+    no room for the crop".
   - **Pipe line:** "PIPE IN · NOT OVER IT" in grey, "PIPE OVER IT ·
     FLOWING" in green, or amber "PIPE OUT · NO TRAILER UNDER IT" (and
     "PIPE OVER IT · NOT FLOWING" in ink, out over one with no crop
@@ -274,8 +282,9 @@ Nothing scrolls at 1158 × 676 or 1180 × 820.
     room runs out ("TRLR ROOM · 24 MIN OF CROP", an arrow past 12 min;
     while unloading, to EMPTY: "AFTER THIS TANK · ROOM FOR 0.5 MORE").
     With none in reach, a dashed amber outline to FULL and "NO TRAILER
-    ≤ 300 M". After FULL with no trailer, amber hatching and "TANK FULL ·
-    HARVEST STOPS".
+    ≤ 300 M" ("TRAILER FULL" when the one in reach is full, which counts
+    as none: CALL NOW too). After FULL with no trailer, amber hatching and
+    "TANK FULL · HARVEST STOPS".
 - **Machine keys** (5 across): THRESHER, HEADER, PIPE, FOLD, STRAW, as
   spec 0001's tiles (only what the combine has). A key in the wrong state
   for the moment shows it, as under Keys. Pipe's normal state is in while
@@ -304,6 +313,9 @@ Protocol v1; the vehicles topic gains fields, no new topic. Mod 0.24.0.
   - `harvest.pipe`: `{over (bool), discharging (bool)}`: over a vehicle
     that takes the crop now; discharging while crop flows.
   - Absent on any other vehicle.
+  - Mod 0.24.1: the log names which of `Api.pipeTarget`'s names found the
+    target, once each a session ("[FS25_Companion] pipe target via
+    nearestObjectInTriggers"), for GAME-API.md.
 - **Web** (`web/src/types.js`): `VehicleHarvest` with the fields above.
 - **Web, new:**
   - `web/src/themes/experimental/theme.js` and `theme.css`, added to
@@ -385,7 +397,8 @@ Risks:
 Automated (each a test before the work is called built):
 - [x] `mod/tests/run.lua`: `harvest.trailers` (the three nearest within
   300 m that take the crop, not one that doesn't, `underPipe`),
-  `harvest.pipe.over` and `.discharging`; no `harvest` on a tractor.
+  `harvest.pipe.over` and `.discharging`; no `harvest` on a tractor; the
+  pipe target's name logged once each.
 - [x] `web/test.html` "experimental: theme": the registry lists it,
   `checkTheme()` passes, the URL override loads it, both palettes set
   every token, and every screen but the Harvester page shows the "not
@@ -399,13 +412,15 @@ Automated (each a test before the work is called built):
 - [x] `web/test.html` "harvest deck: map": lanes-across rotation for a
   course at 37°, Field fit, Close at 13 lanes and 45 m, Auto (mid-lane
   Field, last 40 m Close, unloading Close), a mark pinned at the edge,
-  the ruler's lane numbers, north-up without a course.
+  the ruler's lane numbers (lanes on one row joined, by height),
+  north-up without a course; the headland rounds' edges and done pieces,
+  the lanes cut by the rounds.
 - [x] `web/test.html` "harvest deck: panels": the trailer panel's four
   cases (alongside, at the edge, unloading, none), the pipe line's three
   texts, the timeline's marks and label sides (joined when neither side
   fits), a key's wrong state (pipe out with no trailer; out while
   unloading is normal); standing, unloading, once empty, the ticks
-  thinned in a 300 px tank.
+  thinned in a 300 px tank; a trailer at its limit (panel and timeline).
 - [x] `tests/test_golden.py`: passes unchanged, so no `GOLDEN_UPDATE`:
   the Solek replay has no combine, and no viewer message gains a field.
 - [x] Replay in the browser pane (`replay-solek`, `?theme=experimental`)
@@ -435,6 +450,10 @@ grain trailer):
   back to Field on the next lane.
 - [x] Your own field without a course: north-up, the trail, EDGE.
 - [x] Both tablets, day and night: everything shows, nothing scrolls.
+- [ ] Mod 0.24.1 (restart the game): with the pipe out over a trailer, the
+  log names the pipe target's name once; a trailer at its Trailer Fill
+  Limit reads amber "Full / trailer full" with "TRAILER FULL" on the
+  timeline; the headland rounds show on the map as on the GPS screen.
 
 ## Decisions
 
@@ -530,3 +549,16 @@ grain trailer):
   and on a headland round, with the path going round it. Fixed during the
   check: a time of 10:00 or more overflowed its box at 1158 wide. Small
   findings in docs/NEXT.md.
+- 2026-12-01: the small findings fixed, mod 0.24.1. Tests came first in
+  `run.lua` and `test.html`. The fixes:
+  - the map draws the headland rounds as the GPS screen does (their
+    edges, their done pieces, and the lanes cut flush by them);
+  - a trailer at its limit reads amber "Full / trailer full", with no
+    bracket and "TRAILER FULL" on the timeline;
+  - a short bracket has its label under it;
+  - lanes on one row share a ruler label (field 124's "1/2/7");
+  - the mod logs which name found the pipe's target.
+
+  pytest and `test.html` are all green, and the map was checked on the
+  live field 124. Status back to built until the new live check (mod
+  0.24.1) is run.

@@ -4965,7 +4965,18 @@ const [hdRx, hdRz] = hd37(150, 18);
 const hdRuler = hd.rulerLanes(hdCourse37, hd.closeView({ x: hdRx, z: hdRz, heading: 127 }, hdA, 6, 594, 384, 1), 384);
 check("harvest deck map: the ruler numbers each lane in view, in order down the box, yours (4) marked", [hdRuler.map((l) => l.n),
   hdRuler.filter((l) => l.current).map((l) => l.n), hdRuler.every((l, k, a) => k === 0 || l.y > a[k - 1].y)],
-  [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [4], true]);
+  [["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"], ["4"], true]);
+// a row cut in two by a notch, numbered 6 and 7 by the game: one label "6/7" (yours marked), not two on top of each other
+// (field 124: its notch's short lanes are 1 and 2, on lane 7's row; rows go by height, not number)
+const hdNotch = /** @type {any} */ ({ key: 11, width: 6, boundary: [-5, -5, 305, -5, 305, 65, -5, 65], done: [],
+  segments: [1, 2, 3, 4, 5].map((n) => ({ i: n, lane: n, pts: [0, 6 * (n - 1), 300, 6 * (n - 1)] }))
+    .concat([{ i: 6, lane: 6, pts: [0, 30, 120, 30] }, { i: 7, lane: 7, pts: [180, 30, 300, 30] }, { i: 8, lane: 8, pts: [0, 36, 300, 36] },
+      { i: 9, lane: 9, pts: [130, 31, 170, 31] }]),
+  current: { i: 7, left: true } });
+const hdNotchRuler = hd.rulerLanes(hdNotch, hd.closeView({ x: 200, z: 30, heading: 90 }, 0, 6, 594, 384, 1), 384);
+check("harvest deck map: the ruler joins lanes on one row (a notch), by height not number: '6/7/9', yours marked", [
+  hdNotchRuler.map((l) => l.n), hdNotchRuler.filter((l) => l.current).map((l) => l.n)],
+  [["1", "2", "3", "4", "5", "6/7/9", "8"], ["6/7/9"]]);
 
 // the map in the page: the combine on lane 1, no course first (north up), then the course
 const hdStore = createStore();
@@ -5006,6 +5017,18 @@ check("harvest deck map: lanes across with a course: the path through the turn, 
   hdQ(".hd-ruler").hidden, hdQ(".hd-path").getAttribute("points")?.split(" ").length, hdQ(".hd-marks").dataset.full,
   hdDeck.querySelectorAll(".hd-mark-call").length],
   ["Lanes across", 0, "SALane 1/2", true, 14, "on", 1]);
+const hdRoundsNow = () => [hdDeck.querySelectorAll(".hd-rounds .hd-round-edge").length, hdDeck.querySelectorAll(".hd-rounds .hd-round-done").length,
+  /^url\(#/.test(hdQ(".hd-lines").getAttribute("mask") || ""), /^url\(#/.test(hdQ(".hd-stubble").getAttribute("mask") || "")];
+const hdRoundsTodo = hdRoundsNow();
+hdStore.set("steering_course", { ...hfCourse, done: [3] });
+const hdRoundsDone = hdRoundsNow();
+hdStore.set("steering_course", { ...hfCourse, segments: [...hfCourse.segments.slice(0, 2),
+  { i: 3, round: 1, pts: [-5, -5, 405, -5, 405, 15] }, { i: 4, round: 1, pts: [405, 15, -5, 15, -5, -5] }], done: [4] });
+const hdRoundsHalf = hdRoundsNow();
+hdStore.set("steering_course", hfCourse);
+check("harvest deck map: headland rounds as on the GPS screen: each round's two edges, its done part in stubble, "
+  + "the lanes cut by the rounds (to do, done whole, done one piece of two)", [hdRoundsTodo, hdRoundsDone, hdRoundsHalf],
+  [[2, 0, true, true], [2, 1, true, true], [2, 1, true, true]]);
 hdQ('.hd-view-key[data-value="close"]').click();
 check("harvest deck map: Close by hand: the ruler on the ahead side with the lanes in view, yours boxed; kept in the browser", [
   hdQ(".hd-tag").textContent, hdQ(".hd-ruler").hidden, hdQ(".hd-ruler").dataset.side,
@@ -5050,6 +5073,12 @@ check("harvest deck panels: none in reach: amber, call one now, nothing that tak
   harvest: { trailers: [], pipe: { over: false, discharging: false } } })),
   ["none", "None ≤ 300 m", "Call one now", 0, undefined, ["0", "trailers in reach", "nothing that takes wheat within 300 m", "amber"],
     "Pipe in · not over it", []]);
+// a trailer at its Trailer Fill Limit (the game's MAX): no room, so no bracket and "Full" in amber
+const hdAtLimit = { id: 40, distance: 9, underPipe: false,
+  fills: [{ unit: 1, level: 19400, capacity: 20000, limit: 19400, maxReached: true, fillType: "wheat" }] };
+check("harvest deck panels: a trailer at its limit: Full, in amber, no bracket", hdPanelWords(hdPanel({
+  harvest: { trailers: [hdAtLimit], pipe: { over: false, discharging: false } } })).slice(0, 6),
+  ["alongside", "Alongside · 9 m", "Fliegl ASW 271", 97, undefined, ["Full", "trailer full", "no room for the crop", "amber"]]);
 check("harvest deck panels: the pipe line's three texts", [hd.pipeLine(false, false, false), hd.pipeLine(true, true, true),
   hd.pipeLine(true, false, false)], [{ text: "Pipe in · not over it", tone: "" }, { text: "Pipe over it · flowing", tone: "green" },
   { text: "Pipe out · no trailer under it", tone: "amber" }]);
@@ -5063,6 +5092,11 @@ check("harvest deck panels: the timeline: Call, Lane end, Full in its band; the 
 check("harvest deck panels: the timeline with none in reach: Call now, then harvest stops at Full", hdMarks(hd.timelineOf({
   call: 0, callPassed: true, inReach: false, laneEnd: undefined, edge: 53, full: 155, band: undefined, empty: undefined, room: undefined })),
   [[["call", "Call now", "amber"], ["edge", "Edge 0:53", "ink"], ["full", "Full 2:35", "magenta"]], [155, "No trailer ≤ 300 m", "amber", true, false],
+    [155, "Tank full · harvest stops"]]);
+check("harvest deck panels: the timeline with the trailer full: Call now, 'Trailer full' to Full, harvest stops", hdMarks(hd.timelineOf({
+  call: 0, callPassed: true, inReach: true, trailerFull: true, laneEnd: undefined, edge: undefined, full: 155, band: undefined,
+  empty: undefined, room: undefined })),
+  [[["call", "Call now", "amber"], ["full", "Full 2:35", "magenta"]], [155, "Trailer full", "amber", true, false],
     [155, "Tank full · harvest stops"]]);
 check("harvest deck panels: the timeline unloading: Empty, then Lane end", hdMarks(hd.timelineOf({ call: undefined, callPassed: false,
   inReach: true, laneEnd: 180, edge: undefined, full: undefined, band: undefined, empty: 80, room: { seconds: 80, label: "After this tank" } }))[0],
