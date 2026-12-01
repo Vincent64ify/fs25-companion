@@ -11,12 +11,14 @@
 // - The call level: spec 0001's Call a trailer, 80 % of the stop.
 // - The path ahead: along the lane you're on to its end, a half-circle
 //   turn, then the next lane in the course's order; it stops at a round
-//   (spec 0021: the course's order isn't how the game drives a round).
+//   (spec 0021: the course's order isn't how the game drives a round). On
+//   a round, once round it the way you drive. Only cutting fills the tank,
+//   so the turn is a gap the "full" point passes over.
 // - Room: a trailer's free litres over the tank's capacity, in tanks, and
 //   over the fill rate, in minutes.
 
 import { fillStop } from "./selectors.js";
-import { lengthOf, progressAlong, widthOf } from "./gps.js";
+import { lengthOf, progressAlong, roundLoopsOf, widthOf } from "./gps.js";
 
 /** @typedef {import("../types.js").SteeringCourse} SteeringCourse */
 /** @typedef {import("../types.js").FillLevel} FillLevel */
@@ -91,6 +93,21 @@ export function minuteTicks(fill, perMin) {
   return out;
 }
 
+// the minute ticks' steps, and how far apart their labels must stay, px
+const TICK_STEPS = [1, 2, 3, 5, 10, 15, 20, 30];
+export const TICK_GAP_PX = 18;
+
+/**
+ * Every how many minutes a tick is labelled so the labels stay apart: the
+ * smallest step whose ticks are TICK_GAP_PX or more apart at `pxPerMin`
+ * (how far the surface moves in a minute); undefined while it doesn't move.
+ * @param {number} pxPerMin
+ */
+export function tickStep(pxPerMin) {
+  if (!(pxPerMin > 0)) return undefined;
+  return TICK_STEPS.find((s) => s * pxPerMin >= TICK_GAP_PX) ?? TICK_STEPS[TICK_STEPS.length - 1];
+}
+
 /**
  * The call level, % of the tank's capacity, and the seconds until the tank
  * gets there: 0 once it's past, undefined while it doesn't fill.
@@ -141,22 +158,59 @@ function reversed(pts) {
 }
 
 /**
- * The path ahead: this lane to its end, the turn, then the next lane in the
- * course's order from its nearer end; `stop` says why it ends: "round" (the
- * next segment is a headland round), "end" (no segment after this one) or
- * "lane" (the next lane's far end). `laneEnd`: metres to this lane's end.
+ * On a headland round: once round its loop from the rig's place on it, the
+ * way the rig drives, back to where it is. Undefined off a round.
+ * @param {SteeringCourse} c @param {Rig} rig
+ * @returns {number[]|undefined}
+ */
+function lapAhead(c, rig) {
+  const cur = currentOf(c);
+  if (!cur || typeof cur.round !== "number") return undefined;
+  const loop = roundLoopsOf(c).find((l) => l.round === cur.round);
+  if (!loop || loop.pts.length < 6) return undefined;
+  // the loop closed on its first point
+  const closed = loop.pts.concat(loop.pts[0], loop.pts[1]);
+  const p = progressAlong(closed, rig, widthOf(c));
+  if (!p.at) return undefined;
+  const pts = p.fromStart ? closed : reversed(closed);
+  const total = lengthOf(pts);
+  const from = p.t * total;
+  /** @type {number[]} */
+  const ahead = [p.at[0], p.at[1]];
+  /** @type {number[]} */
+  const behind = [];
+  let walked = 0;
+  for (let i = 2; i + 1 < pts.length; i += 2) {
+    walked += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+    // the closing point is the first again: walk on from the start
+    (walked > from ? ahead : behind).push(pts[i], pts[i + 1]);
+  }
+  return ahead.concat(behind, p.at[0], p.at[1]);
+}
+
+/**
+ * The path ahead. On a lane: this lane to its end, the turn, then the next
+ * lane in the course's order from its nearer end. On a headland round: once
+ * round it ("lap"). `stop` says why it ends: "round" (the next segment is a
+ * headland round), "end" (no segment after this one), "lane" (the next
+ * lane's far end) or "lap". `laneEnd`: metres to this lane's end (none on a
+ * round). `gaps`: the stretches, metres along `pts`, that cut no crop (the
+ * turn), in order.
  * @param {SteeringCourse|undefined} c @param {Rig|undefined} rig
- * @returns {{pts: number[], laneEnd: number, stop: "round"|"end"|"lane"}|undefined}
+ * @returns {{pts: number[], laneEnd: number|undefined, stop: "round"|"end"|"lane"|"lap", gaps: [number, number][]}|undefined}
  */
 export function pathAhead(c, rig) {
+  if (!c || !rig) return undefined;
+  const lap = lapAhead(c, rig);
+  if (lap) return { pts: lap, laneEnd: undefined, stop: "lap", gaps: [] };
   const here = laneAhead(c, rig);
-  if (!c || !here) return undefined;
+  if (!here) return undefined;
   const cur = currentOf(c);
   const at = c.segments.findIndex((s) => s === cur);
   const next = c.segments[at + 1];
   const pts = here.pts.slice();
-  if (!next) return { pts, laneEnd: here.metres, stop: "end" };
-  if (typeof next.lane !== "number" || next.pts.length < 4) return { pts, laneEnd: here.metres, stop: "round" };
+  if (!next) return { pts, laneEnd: here.metres, stop: "end", gaps: [] };
+  if (typeof next.lane !== "number" || next.pts.length < 4) return { pts, laneEnd: here.metres, stop: "round", gaps: [] };
   const [ex, ez] = here.end;
   const n = next.pts.length;
   const nearFirst = Math.hypot(next.pts[0] - ex, next.pts[1] - ez) <= Math.hypot(next.pts[n - 2] - ex, next.pts[n - 1] - ez);
@@ -176,8 +230,23 @@ export function pathAhead(c, rig) {
       pts.push(cx + r * (ux * Math.cos(a) + dx * Math.sin(a)), cz + r * (uz * Math.cos(a) + dz * Math.sin(a)));
     }
   }
-  pts.push(...lane);
-  return { pts, laneEnd: here.metres, stop: "lane" };
+  // the turn, from this lane's end to the next one's start, cuts nothing
+  const turnFrom = lengthOf(here.pts);
+  pts.push(lane[0], lane[1]);
+  const turnTo = lengthOf(pts);
+  pts.push(...lane.slice(2));
+  return { pts, laneEnd: here.metres, stop: "lane", gaps: [[turnFrom, turnTo]] };
+}
+
+/**
+ * Metres along the path to where `cutting` metres of crop have been cut:
+ * the gaps (the turn) are passed over.
+ * @param {{gaps: [number, number][]}|undefined} path @param {number} cutting
+ */
+export function cutAlong(path, cutting) {
+  let m = cutting;
+  for (const [a, b] of path?.gaps || []) if (m >= a) m += b - a;
+  return m;
 }
 
 /**
@@ -253,15 +322,25 @@ export const timelineAt = (seconds) => Math.sqrt(Math.max(0, Math.min(seconds, T
 
 /**
  * Which side of its mark each label goes: right, unless it would reach the
- * next mark (or the axis's end), then left. Marks in order along the axis.
+ * next mark (or the axis's end), then left. Neither may start before the
+ * axis (Now) or over the label before. A label that fits neither side is
+ * "joined": its words follow the label before, after " · " (the first one
+ * goes right whatever). Marks in order along the axis.
  * @param {{x: number, w: number}[]} marks x of the mark, w the label's width, px
  * @param {number} end the axis's end, px
  * @param {number} [gap] between a mark and its label, px
- * @returns {("right"|"left")[]}
+ * @param {number} [joint] the width of " · ", px
+ * @returns {("right"|"left"|"joined")[]}
  */
-export function labelSides(marks, end, gap = 10) {
+export function labelSides(marks, end, gap = 10, joint = 26) {
+  // where the labels so far end
+  let taken = 0;
   return marks.map((m, i) => {
     const limit = i + 1 < marks.length ? marks[i + 1].x - gap : end;
-    return m.x + gap + m.w > limit ? "left" : "right";
+    if (m.x + gap >= taken && m.x + gap + m.w <= limit) { taken = m.x + gap + m.w; return "right"; }
+    if (m.x - gap - m.w >= taken) { taken = m.x; return "left"; }
+    if (i === 0) { taken = m.x + gap + m.w; return "right"; }
+    taken += joint + m.w;
+    return "joined";
   });
 }

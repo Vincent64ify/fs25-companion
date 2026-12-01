@@ -808,7 +808,15 @@ Series 200.
 - **The crop with the tank empty:** `getFillTypeByFruitTypeIndex(lastValidInputFruitType).index`
   gives the crop (`sunflower`, "Sunflowers") at 0 l.
 - **Fill rates seen:** about 1,000 l/min in sunflowers at 9.9 km/h with a
-  6 m header; next to nothing while turning on a worked headland.
+  6 m header; next to nothing while turning on a worked headland. About
+  2,000 l/min in triticale at 9.9 km/h (New Holland CR11, FD250
+  FlexDraper; 2026-12-01).
+- **Unloading rate:** the CR11 empties 20 kL in about 35 s, about
+  35 kl/min (2026-12-01).
+- **A trailer's Trailer Fill Limit in `harvest.trailers`** (2026-12-01):
+  its fill carries `limit` (29,233 of 30,000 l for a Brantner TR 34090/2
+  with triticale) like a vehicle's own, and the unload stopped there,
+  `maxReached` true, leaving in the combine what the limit predicted.
 
 ## Not verified yet
 

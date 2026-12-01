@@ -108,8 +108,9 @@ button { font: inherit; color: inherit; }
   grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr) max-content;
   align-items: center;
   gap: 14px;
-  padding: env(safe-area-inset-top, 0px) calc(0px + env(safe-area-inset-right, 0px)) 0
-    calc(0px + env(safe-area-inset-left, 0px));
+  /* 10 px from the screen's sides: the iPad mini's corners are round */
+  padding: env(safe-area-inset-top, 0px) calc(10px + env(safe-area-inset-right, 0px)) 0
+    calc(10px + env(safe-area-inset-left, 0px));
   background: var(--x-bar);
   border-bottom: 2px solid var(--x-rule);
   white-space: nowrap;
@@ -316,8 +317,9 @@ button.day-clock[aria-expanded="true"]::before { box-shadow: inset 0 -5px 0 var(
   border: 1.5px solid var(--x-rule);
   white-space: nowrap;
 }
-.hd-top-box[data-box="job"] { flex: 0.7; }
-.hd-top-box[data-box="steer"] { flex: 0.9; }
+/* the job wide enough for "Harv Sunflowers" at 1158 × 676 */
+.hd-top-box[data-box="job"] { flex: 0.85; }
+.hd-top-box[data-box="steer"] { flex: 0.75; }
 .hd-top-box[data-box="field"] { flex: 1.15; }
 .hd-top-box[data-box="contract"] { flex: 1.25; }
 .hd-top-box b { font: 700 15px/1 var(--x-sans); letter-spacing: 0.05em; text-transform: uppercase; }
@@ -377,7 +379,8 @@ button.day-clock[aria-expanded="true"]::before { box-shadow: inset 0 -5px 0 var(
   align-items: flex-start;
   gap: 6px;
 }
-.hd-tank[data-mode="empty"] .hd-tank-readout { top: clamp(10px, calc(100% - var(--level, 0) * 1% - 150px), calc(100% - 150px)); }
+/* while emptying it stays clear of EMPTY at the bottom */
+.hd-tank[data-mode="empty"] .hd-tank-readout { top: clamp(10px, calc(100% - var(--level, 0) * 1% - 150px), calc(100% - 176px)); }
 .hd-tank-label { padding: 2px 3px; background: var(--x-tank); font: 700 14px/1 var(--x-sans); letter-spacing: 0.08em;
   text-transform: uppercase; color: var(--x-cyan); }
 .hd-tank-time {
@@ -390,6 +393,7 @@ button.day-clock[aria-expanded="true"]::before { box-shadow: inset 0 -5px 0 var(
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
+.hd-tank-time[data-long="true"] { font-size: min(26cqw, 64px); }
 .hd-tank[data-warn="true"] .hd-tank-time { color: var(--x-amber); border-color: var(--x-amber); }
 .hd-tank[data-mode="empty"] .hd-tank-time { color: var(--x-green); border-color: var(--x-green); }
 .hd-tank[data-mode="empty"] .hd-tank-label { color: var(--x-green); }
@@ -565,6 +569,10 @@ button.day-clock[aria-expanded="true"]::before { box-shadow: inset 0 -5px 0 var(
 .hd-mark[data-tone="ink"] i { background: var(--x-ink); } .hd-mark[data-tone="ink"] b { color: var(--x-ink); }
 .hd-mark[data-tone="magenta"] i { background: var(--x-magenta); } .hd-mark[data-tone="magenta"] b { color: var(--x-magenta); }
 .hd-mark[data-tone="green"] i { background: var(--x-green); } .hd-mark[data-tone="green"] b { color: var(--x-green); }
+/* a label that fits neither side follows the one before, in its own colour */
+.hd-mark b span[data-tone="cyan"] { color: var(--x-cyan); } .hd-mark b span[data-tone="amber"] { color: var(--x-amber); }
+.hd-mark b span[data-tone="ink"] { color: var(--x-ink); } .hd-mark b span[data-tone="magenta"] { color: var(--x-magenta); }
+.hd-mark b span[data-tone="green"] { color: var(--x-green); }
 .hd-room-bar { position: absolute; left: 0; top: calc(var(--line) + 7px); height: 6px; }
 .hd-room-bar i { position: absolute; inset: 0; background: var(--x-green); }
 .hd-room-bar b { position: absolute; left: 0; top: 9px; font: 700 13px/1 var(--x-mono); text-transform: uppercase;

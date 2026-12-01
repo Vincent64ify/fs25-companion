@@ -26,8 +26,8 @@ import {
 } from "../data/selectors.js";
 import { countsOf, courseOf, createGpsTimes, fillOf, lengthOf, offsetLine, progressAlong, roundLoopsOf, runOut, stateOf,
   widthOf } from "../data/gps.js";
-import { callPoint, clockText, edgeAhead, fitsTank, fullBand, labelSides, minuteTicks, pathAhead, pointAlong, roomOf,
-  timelineAt, timeToEmpty, timeToFull, TIMELINE_S, TIMELINE_TICKS } from "../data/harvestForecast.js";
+import { callPoint, clockText, cutAlong, edgeAhead, fitsTank, fullBand, labelSides, minuteTicks, pathAhead, pointAlong, roomOf,
+  tickStep, TICK_GAP_PX, timelineAt, timeToEmpty, timeToFull, TIMELINE_S, TIMELINE_TICKS } from "../data/harvestForecast.js";
 import { minutesText, ratesOf } from "../data/rates.js";
 import { coverageOf } from "../data/coverage.js";
 import { contractsOf, onField } from "../data/contracts.js";
@@ -69,6 +69,9 @@ const PIN_INSET = 18;
 const GLIDE_MS = 400;
 // a timeline label's character, px (B612 Mono 14 px bold), and the axis's ends
 const LABEL_CHAR_PX = 8.6;
+// a minute tick this far (px) from the tank's FULL or EMPTY word at least:
+// the word's 8 px inset and 13 px, and half a label
+const TICK_END_PX = 21 + TICK_GAP_PX / 2 - 2;
 // the scale bar's lengths, metres
 const SCALES = [5, 10, 20, 50, 100, 200, 500, 1000];
 
@@ -605,9 +608,10 @@ export function harvestDeck(store, opts = {}) {
   if (opts.id) root.id = opts.id;
 
   // --- sizes, views ------------------------------------------------------------------
-  let mapW = 0, mapH = 0, axisW = 0;
+  let mapW = 0, mapH = 0, axisW = 0, tankH = 0;
   watchSize(mapBody, (w, hgt) => { mapW = w; mapH = hgt; render(); });
   watchSize(axis, (w) => { axisW = w; render(); });
+  watchSize(tank, (_w, hgt) => { tankH = hgt; render(); });
   const auto = createDeckAuto();
   /** what's on screen: the view and its key, the world drawn, which way you drive */
   let shownView = /** @type {DeckView|undefined} */ (undefined);
@@ -673,11 +677,21 @@ export function harvestDeck(store, opts = {}) {
     const units = unitsOf(store);
     const harvest = /** @type {VehicleHarvest|undefined} */ (/** @type {any} */ (v).harvest);
     const fill = /** @type {FillLevel|undefined} */ (fillsOf(/** @type {any} */ (v))[0]);
-    const perMin = fill ? rates.rate(v.id, fill, 0) : undefined;
+    const jobNow = harvestJob(v, cab);
+    // the minute's line while filling; the last few seconds while the pipe
+    // empties the tank (a whole tank in well under a minute)
+    const minuteRate = fill ? rates.rate(v.id, fill, 0) : undefined;
+    const recent = fill && rates.recent ? rates.recent(v.id, fill, 0) : undefined;
     const range = fill && rates.range ? rates.range(v.id, fill, 0) : undefined;
     const rising = !!fill && rates.rising?.(v.id, fill, 0) === true;
     const discharging = harvest?.pipe?.discharging === true || harvestRig(cab).head?.discharging === true;
-    const unloading = discharging || (typeof perMin === "number" && perMin < 0);
+    const emptying = typeof recent === "number" && recent < 0;
+    // unloading while crop leaves a tank that still has some
+    const unloading = !!fill && fill.level > 0 && (discharging || emptying);
+    // standing or ready: no time, no rate (only harvesting fills)
+    const harvesting = jobNow.state === "harvesting";
+    const perMin = unloading ? (emptying ? recent : undefined)
+      : harvesting && typeof minuteRate === "number" && minuteRate > 0 ? minuteRate : undefined;
     const pipeOut = pipeOutOf(cab);
     const moving = (v.speed ?? 0) > MOVING_KMH;
     const mps = (v.speed ?? 0) / 3.6;
@@ -686,7 +700,6 @@ export function harvestDeck(store, opts = {}) {
     const outline = rig ? fieldAt(store, rig.x, rig.z) : undefined;
     const boundary = course?.boundary?.length ? course.boundary : outline?.points;
     const fieldId = outline?.id;
-    const jobNow = harvestJob(v, cab);
     times.feed(course, v.speed);
 
     // the top row
@@ -726,7 +739,7 @@ export function harvestDeck(store, opts = {}) {
       const m = typeof contract.minutesLeft === "number" ? Math.max(0, Math.round(contract.minutesLeft)) : undefined;
       deal.set("Ctr", `${fmt(dep, 1)}/${fmt(exp, exp < 10 ? 1 : 0)} kL${m !== undefined ? ` · ${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : ""}`, "cyan");
     } else {
-      const [y, tph] = combineStats(v, perMin, est.get(), units, rising);
+      const [y, tph] = combineStats(v, minuteRate, est.get(), units, rising);
       deal.set("Yield", `${y.value} ${y.unit} · ${tph.value} t/h`);
     }
     for (const [id, b] of Object.entries(viewKeys)) b.setAttribute("aria-pressed", String(id === viewMode));
@@ -745,13 +758,19 @@ export function harvestDeck(store, opts = {}) {
     tankReadout.style.setProperty("--level", `${pct}`);
     tankLabel.textContent = unloading ? "Time to empty" : "Time to full";
     tankTime.textContent = toFull !== undefined ? clockText(toFull) : toEmpty !== undefined ? clockText(toEmpty) : "–";
+    // "12:05" is a character longer than "4:53": a size smaller to fit the column
+    tankTime.dataset.long = String((tankTime.textContent || "").length > 4);
     tankDetail.textContent = fill ? `${Math.round(pct)} % · ${litresText(fill.level)}` : "–";
-    tankRate.textContent = typeof perMin === "number" ? `${perMin > 0 ? "+" : "−"}${litresText(Math.abs(perMin))}/min` : rising ? "measuring…" : "";
+    tankRate.textContent = typeof perMin === "number" ? `${perMin > 0 ? "+" : "−"}${litresText(Math.abs(perMin))}/min`
+      : (harvesting && rising) || (unloading && discharging) ? "measuring…" : "";
     callBug.hidden = unloading || !call;
     if (call) callBug.style.bottom = `${call.pct}%`;
     callBug.dataset.near = String(!!call && Math.abs(call.pct - pct) < 4);
     const ticks = fill && (toFull !== undefined || toEmpty !== undefined) ? minuteTicks(fill, perMin) : [];
-    ticksEl.replaceChildren(...ticks.filter((t) => (unloading ? t.pct > 4 : t.pct < 96 && t.pct > pct + 3)).map((t) => {
+    // labelled every `step` minutes so they stay apart, none against FULL or EMPTY
+    const step = tankH && fill && perMin ? tickStep((Math.abs(perMin) / fill.capacity) * tankH) : 1;
+    const clear = (/** @type {number} */ p) => (tankH ? (unloading ? p : 100 - p) * tankH / 100 >= TICK_END_PX : unloading ? p > 4 : p < 96);
+    ticksEl.replaceChildren(...ticks.filter((t) => !!step && t.min % step === 0 && clear(t.pct) && (unloading || t.pct > pct + 3)).map((t) => {
       const el = h("span", { text: `${t.min} min` });
       el.style.bottom = `${t.pct}%`;
       return el;
@@ -803,8 +822,8 @@ export function harvestDeck(store, opts = {}) {
       roomBar = { seconds: r.minutes * 60, label: `Trlr room · ${Math.round(r.minutes)} min of crop` };
     }
     const tl = timelineOf({
-      call: filling ? call?.seconds : undefined, callPassed: !unloading && call?.seconds === 0, inReach,
-      laneEnd: path && moving ? path.laneEnd / mps : undefined,
+      call: filling ? call?.seconds : undefined, callPassed: harvesting && !unloading && call?.seconds === 0, inReach,
+      laneEnd: path?.laneEnd !== undefined && moving ? path.laneEnd / mps : undefined,
       edge: edge !== undefined && moving ? edge / mps : undefined,
       full: toFull, band: filling && fill ? fullBand(fill, range) : undefined, empty: toEmpty,
       room: roomBar,
@@ -867,10 +886,11 @@ export function harvestDeck(store, opts = {}) {
       return `<line class="${cls}" x1="${n1(x - nx * half)}" y1="${n1(y - ny * half)}" x2="${n1(x + nx * half)}" y2="${n1(y + ny * half)}"/>`;
     };
     if (line.length >= 4) {
-      if (call?.seconds !== undefined && call.seconds > 0) marks += barAt(mps * call.seconds, "hd-mark-call", 15);
+      // only cutting fills the tank: the turn is passed over (cutAlong)
+      if (call?.seconds !== undefined && call.seconds > 0) marks += barAt(cutAlong(path, mps * call.seconds), "hd-mark-call", 15);
       if (!course && edge !== undefined) marks += barAt(edge - 0.01, "hd-mark-edge", 13);
       if (course && toFull !== undefined) {
-        const p = pointAlong(line, mps * toFull);
+        const p = pointAlong(line, cutAlong(path, mps * toFull));
         if (p) {
           const [x, y] = toScreen(view, p[0], p[1]);
           // the map's own part of the box: less the ruler in Close
@@ -911,9 +931,11 @@ export function harvestDeck(store, opts = {}) {
   /** @param {ReturnType<typeof timelineOf>} tl */
   function drawTimeline(tl) {
     const xs = tl.marks.map((m) => timelineAt(m.seconds) * axisW);
-    const sides = labelSides(tl.marks.map((m, i) => ({ x: xs[i], w: m.label.length * LABEL_CHAR_PX })), axisW);
+    const sides = labelSides(tl.marks.map((m, i) => ({ x: xs[i], w: m.label.length * LABEL_CHAR_PX })), axisW, 10, 3 * LABEL_CHAR_PX);
     /** @type {HTMLElement[]} */
     const els = [];
+    /** @type {HTMLElement|undefined} the last label shown: a joined one's words follow it */
+    let shown;
     tl.marks.forEach((m, i) => {
       if (m.band) {
         const band = h("i", { className: "hd-band" });
@@ -921,7 +943,15 @@ export function harvestDeck(store, opts = {}) {
         band.style.width = `${100 * (timelineAt(m.band[1]) - timelineAt(m.band[0]))}%`;
         els.push(band);
       }
-      const el = h("span", { className: "hd-mark" }, h("i"), h("b", { text: m.label }));
+      const joined = sides[i] === "joined" && !!shown;
+      const words = h("b", { text: joined ? "" : m.label });
+      if (joined && shown) {
+        // in its own colour, after the label before
+        const more = h("span", { text: ` · ${m.label}` });
+        more.dataset.tone = m.tone;
+        shown.append(more);
+      } else shown = words;
+      const el = h("span", { className: "hd-mark" }, h("i"), words);
       el.dataset.mark = m.id;
       el.dataset.kind = m.kind;
       el.dataset.tone = m.tone;

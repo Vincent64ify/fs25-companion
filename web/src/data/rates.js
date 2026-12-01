@@ -21,6 +21,11 @@ const RISE_MS = 5000;
 const MIN_FIT = 0.8;
 // gaps longer than this don't count as working time for the area
 const MAX_STEP_MS = 2000;
+// the recent rate (unloading): the last 4 s, 4 samples over 1.5 s at least
+// (the vehicles topic comes twice a second)
+const RECENT_MS = 4000;
+const RECENT_MIN = 4;
+const RECENT_SPAN_MS = 1500;
 
 /** @typedef {{t: number, level: number}} Sample */
 
@@ -53,6 +58,32 @@ export function fitRate(samples, capacity) {
   // under 0.1 % of the tank a minute: as good as standing still
   if (fit < MIN_FIT || Math.abs(perMin) < capacity * 0.001) return undefined;
   return perMin;
+}
+
+/**
+ * Litres per minute over the last few seconds alone (specs/0023: a pipe
+ * empties a tank in well under the minute's line): the straight line
+ * through the samples of the last RECENT_MS, at least RECENT_MIN of them
+ * over RECENT_SPAN_MS; undefined with fewer or when it barely moves.
+ * @param {Sample[]} samples oldest first, t in ms
+ * @param {number} capacity
+ * @returns {number|undefined}
+ */
+export function recentRate(samples, capacity) {
+  const n = samples.length;
+  if (!n) return undefined;
+  const last = samples[n - 1].t;
+  const list = samples.filter((s) => s.t >= last - RECENT_MS);
+  if (list.length < RECENT_MIN || last - list[0].t < RECENT_SPAN_MS) return undefined;
+  let mt = 0, ml = 0;
+  for (const s of list) { mt += s.t; ml += s.level; }
+  mt /= list.length;
+  ml /= list.length;
+  let stt = 0, stl = 0;
+  for (const s of list) { stt += (s.t - mt) ** 2; stl += (s.t - mt) * (s.level - ml); }
+  if (stt === 0) return undefined;
+  const perMin = (stl / stt) * 60000;
+  return Math.abs(perMin) < capacity * 0.001 ? undefined : perMin;
 }
 
 /**
@@ -175,6 +206,14 @@ export function createRates(store, now = () => performance.now()) {
     rate(owner, fill, i) {
       const list = levels.get(fillKey(owner, fill, i));
       return list ? fitRate(list, fill.capacity) : undefined;
+    },
+    /**
+     * Litres per minute over the last few seconds (recentRate): unloading.
+     * @param {number|string|undefined} owner @param {any} fill @param {number} i its index
+     */
+    recent(owner, fill, i) {
+      const list = levels.get(fillKey(owner, fill, i));
+      return list ? recentRate(list, fill.capacity) : undefined;
     },
     /**
      * The lowest and highest rate through the last minute (rateRange).

@@ -1,6 +1,6 @@
 # 0023: Experimental theme: its chrome and the Harvester page
 
-Status: built
+Status: live-checked
 Mod: 0.24.0 · Started: 2026-11-29 · Design: the canvas
 [Harvester: experimental](https://claude.ai/artifact/P5R8fKd2piTmGiMZ5mf3qG)
 (private, on claude.ai; version 5, at 1158 × 676 and 1180 × 820, day and
@@ -103,7 +103,8 @@ like any theme.
 
 Measured at 1158 × 676. On 1180 × 820 the page gets the extra room.
 
-- **Status strip** (top, 44 tall and its 2 px rule): the same
+- **Status strip** (top, 44 tall and its 2 px rule, 10 px in from the
+  screen's sides for the iPad mini's round corners): the same
   information as New Holland style's status bar:
   - on the left, a SETTINGS key, the map's name and the alerts ("NO
     ALERTS" when none);
@@ -164,13 +165,19 @@ Nothing scrolls at 1158 × 676 or 1180 × 820.
     stop) with "CALL".
   - **Minute ticks:** on the right edge, magenta ticks at the levels the
     tank will reach 1, 2, 3… minutes before it's full, with FULL at the
-    top. While unloading, they count down to EMPTY at the bottom.
+    top. While unloading, they count down to EMPTY at the bottom. At a low
+    rate they go every 2, 3, 5, 10… minutes so their labels stay 18 px
+    apart, and none sits against FULL or EMPTY.
   - **The readout:** rides just under the surface (above it while
     unloading). It reads "TIME TO FULL" (cyan), the time boxed and large
-    (about 60 px, amber from Call a trailer on, green "TIME TO EMPTY"
-    while unloading), then "78 % · 7.3 KL" and the rate ("+650 L/MIN").
+    (about 60 px, a size smaller from 10:00 so it fits; amber from Call a
+    trailer on, green "TIME TO EMPTY" while unloading), then "78 % · 7.3 KL" and the rate ("+650 L/MIN").
     The time and rate follow spec 0001's rules: m:ss, "–" while measuring
-    ("MEASURING…" in place of the rate) or not filling.
+    ("MEASURING…" in place of the rate) or not filling. Filling is read
+    from the last minute, and only while harvesting. Unloading is read
+    from the last 4 s, because the pipe empties a tank in well under a
+    minute. Unloading lasts while crop leaves a tank that still has some,
+    so it ends when the tank is empty.
 - **Map:** the field and the course, with the combine and the trailer.
   - **Frame strip** (24 tall, on top of the map):
     - on the left, the view in cyan ("FIELD", "CLOSE", "AUTO · FIELD",
@@ -212,11 +219,13 @@ Nothing scrolls at 1158 × 676 or 1180 × 820.
     Symbols are drawn bigger than life, but lanes are to scale.
   - **Predictions** (magenta):
     - the path ahead, dashed: along this lane, the turn, then the next
-      lane in the course's order;
-    - "full" as a diamond on the path where the tank will be full
-      (distance = speed × time to full);
+      lane in the course's order; on a headland round, once round it the
+      way you drive;
+    - "full" as a diamond on the path where the tank will be full: speed
+      × time to full in metres of cutting, so the turn between two lanes,
+      which cuts no crop, is passed over;
     - the call level as a cyan bar across the lane, where it will be
-      reached.
+      reached, the same way.
 
     A mark that falls outside the map is pinned to its edge with an arrow
     pointing to where it is. No path while the combine stands (under
@@ -258,7 +267,9 @@ Nothing scrolls at 1158 × 676 or 1180 × 820.
     - EMPTY, a green diamond, while unloading.
 
     Each mark has its label in bold mono beside it. A label that would
-    overlap the next mark sits on its left.
+    overlap the next mark sits on its left, but never left of NOW or over
+    the label before. A label that fits neither side follows the one
+    before, after " · ", in its own colour ("CALL NOW · LANE END 0:02").
   - **Trailer's room:** under the line, a green bar from now to when the
     room runs out ("TRLR ROOM · 24 MIN OF CROP", an arrow past 12 min;
     while unloading, to EMPTY: "AFTER THIS TANK · ROOM FOR 0.5 MORE").
@@ -270,8 +281,9 @@ Nothing scrolls at 1158 × 676 or 1180 × 820.
   for the moment shows it, as under Keys. Pipe's normal state is in while
   harvesting and out while a trailer is under it.
 - **Standing or Ready:** the column shows the level with "–" for the
-  time, the map shows no path, the timeline holds only LANE END if the
-  course has one, and the keys stay.
+  time and no rate, the map shows no path, the timeline holds only LANE
+  END if the course has one (while moving), and the keys stay. Unloading
+  still shows its time to empty.
 - **Units:** as spec 0001 (km/h or mph, ha or ac). Litres and tonnes as
   the game shows them.
 - **Not on this page** (New Holland style's page keeps them): wear (the
@@ -303,9 +315,11 @@ Protocol v1; the vehicles topic gains fields, no new topic. Mod 0.24.0.
     kept as `fs25companion.harvestView`;
   - `web/src/data/harvestForecast.js`: pure reads for time to full and its
     band, minute-tick levels, the call point, lane end, the path and the
-    "full" point along the course, the edge ahead, room in tanks and
-    minutes, the timeline's scale and label sides; `rates.js` gains
-    `rateRange` (the band: every 20 s stretch through the last minute);
+    "full" point along the course (`cutAlong`: the turn as a gap; the lap
+    on a round), the edge ahead, room in tanks and minutes, the ticks'
+    step, the timeline's scale and label sides; `rates.js` gains
+    `rateRange` (the band: every 20 s stretch through the last minute)
+    and `recentRate` (unloading: the last 4 s);
   - `web/src/widgets/notDesigned.js`: the note, named after its screen
     (the renderer gives each widget its screen's name);
   - the chrome as variants of today's widgets: the theme's `chrome.keys:
@@ -379,15 +393,19 @@ Automated (each a test before the work is called built):
 - [x] `web/test.html` "harvest forecast": time to full and its band,
   minute-tick levels (filling and emptying), the call point, lane end
   from the course, the "full" point after a turn into the next lane,
-  room in tanks and minutes, none in reach.
+  room in tanks and minutes, none in reach; the turn as a gap, the lap
+  on a headland round, the ticks' step, the unloading rate from the last
+  few seconds.
 - [x] `web/test.html` "harvest deck: map": lanes-across rotation for a
   course at 37°, Field fit, Close at 13 lanes and 45 m, Auto (mid-lane
   Field, last 40 m Close, unloading Close), a mark pinned at the edge,
   the ruler's lane numbers, north-up without a course.
 - [x] `web/test.html` "harvest deck: panels": the trailer panel's four
   cases (alongside, at the edge, unloading, none), the pipe line's three
-  texts, the timeline's marks and label sides, a key's wrong state
-  (pipe out with no trailer; out while unloading is normal).
+  texts, the timeline's marks and label sides (joined when neither side
+  fits), a key's wrong state (pipe out with no trailer; out while
+  unloading is normal); standing, unloading, once empty, the ticks
+  thinned in a 300 px tank.
 - [x] `tests/test_golden.py`: passes unchanged, so no `GOLDEN_UPDATE`:
   the Solek replay has no combine, and no viewer message gains a field.
 - [x] Replay in the browser pane (`replay-solek`, `?theme=experimental`)
@@ -404,10 +422,10 @@ grain trailer):
 - [x] Settings › theme › Experimental: the chrome shows the same things as
   New Holland style's, every column key does what it does there, and the
   Map, Tractor page, GPS and Contracts show the note.
-- [ ] Harvesting: the time to full matches the game's fill within a few
+- [x] Harvesting: the time to full matches the game's fill within a few
   seconds, the call bug and the minute ticks move as the tank fills, and
   "full" on the map lands where the tank fills.
-- [ ] The trailer alongside: the home spot fills, the % and room match
+- [x] The trailer alongside: the home spot fills, the % and room match
   the game. Pipe out over it: "PIPE OVER IT · FLOWING", Auto goes Close,
   time to empty. Drive away: amber "NO TRAILER UNDER IT" on the pipe
   line and the Pipe key.
@@ -415,8 +433,8 @@ grain trailer):
   300 m: the amber panel, CALL NOW, HARVEST STOPS.
 - [x] Auto at a lane's end: Close by itself, the ruler numbers the lanes,
   back to Field on the next lane.
-- [ ] Your own field without a course: north-up, the trail, EDGE.
-- [ ] Both tablets, day and night: everything shows, nothing scrolls.
+- [x] Your own field without a course: north-up, the trail, EDGE.
+- [x] Both tablets, day and night: everything shows, nothing scrolls.
 
 ## Decisions
 
@@ -477,3 +495,38 @@ grain trailer):
   (the map was Close already). Findings in docs/NEXT.md. The pipe's
   target, `getDischargeState()` on a combine and the empty tank's crop
   moved to GAME-API.md. Still to do: 2 and 3 again, 6 and 7.
+- 2026-12-01: live check, part 2 (Solek, own field 124 in triticale, New
+  Holland CR11 with an FD250 FlexDraper). Passed: (6) without a course,
+  the map north-up, FLD ≈ %, the trail matched the cut, and the line ahead
+  stopped at the field's edge (the heading angled towards the long side)
+  with EDGE on the timeline. (7) both tablets, day and night: everything
+  shows, nothing scrolls. Vincent: "full" must also land right on
+  headland rounds (they cut crop, the turns don't), so (2) waits for that
+  fix with the unload ones. Findings in docs/NEXT.md. Still to do: 2 and
+  3 again, after those fixes.
+- 2026-12-01: the live check's findings fixed (web only, mod unchanged).
+  The tests came first in `test.html`. The fixes: the unloading rate from
+  the last 4 s (`recentRate`); unloading ends once the tank is empty;
+  standing or ready shows "–", with no rate and no marks; "full" and the
+  call bar count only cutting (the turn is a gap), and on a headland
+  round the path goes once round it; the minute ticks are thinned; a
+  timeline label that fits neither side joins the one before; the
+  readout keeps clear of EMPTY; the status strip sits 10 px in from the
+  sides; and the top row has room for "HARV SUNFLOWERS". pytest and
+  `test.html` all green, and the live page checked at 1158 × 676 and
+  1180 × 820. Still to do: 2 and 3 again.
+- 2026-12-01: live check, part 3 (same rig, field 124 with a Steering
+  Assist course, a Brantner TR 34090/2 behind a tractor; tank topped up
+  with the development controls). Passed: (3) alongside, the % and room
+  matched; an unload of 20 kL took about 35 s at about 35 kL/min, with
+  TIME TO EMPTY counting down to the second, "Fits / 0.5 tank spare
+  after" true (the trailer at 66 %); once empty, back to "–", and Fits
+  and the room bar gone; pulling away gave the amber pipe line and Pipe
+  key; a second unload with the Trailer Fill Limit on gave amber "Trailer
+  full first / 0.5 tank stays", and the trailer stopped at 29,233 of
+  30,000 L with 10.8 kL (0.54 tank) left in the combine, as forecast; Auto
+  went Close for the unload by itself and back to Field after. (2) "full"
+  landed where the tank filled on a lane, on the next lane after a turn,
+  and on a headland round, with the path going round it. Fixed during the
+  check: a time of 10:00 or more overflowed its box at 1158 wide. Small
+  findings in docs/NEXT.md.

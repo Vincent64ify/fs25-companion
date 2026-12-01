@@ -4876,6 +4876,20 @@ const hfBack = /** @type {any} */ (hf.pathAhead({ ...hfCourse, current: { i: 2, 
 check("harvest forecast: the other way along a lane; the path stops at a round, or at the course's end", [
   xpRound(hfBack.laneEnd), hfBack.stop, hf.pathAhead({ ...hfCourse, segments: hfCourse.segments.slice(0, 1) }, hfRig)?.stop],
   [100, "round", "end"]);
+// only cutting fills: the turn is a gap, so "full" 350 m of cutting ahead lands 50 m into lane 2, past the turn
+check("harvest forecast: the turn cuts no crop: a gap on the path; 'full' counts only the metres that cut", [
+  hfPath.gaps.map((/** @type {number[]} */ g) => g.map((v) => xpRound(v))), xpRound(hf.cutAlong(hfPath, 250)),
+  xpRound(hf.cutAlong(hfPath, 350)), hf.pointAlong(hfPath.pts, hf.cutAlong(hfPath, 350))?.map((v) => xpRound(v))],
+  [[[300, 309.4]], 250, 359.4, [350, 6]]);
+// on the headland round: once round the loop from where you are, in the way you drive, all of it cutting
+const hfRound = /** @type {any} */ (hf.pathAhead({ ...hfCourse, current: { i: 3, left: true } }, { x: 100, z: -5, heading: 90 }));
+const hfRoundBack = /** @type {any} */ (hf.pathAhead({ ...hfCourse, current: { i: 3, left: true } }, { x: 100, z: -5, heading: 270 }));
+check("harvest forecast: on a headland round, the path goes once round it the way you drive, no gaps, no lane end", [
+  hfRound.stop, hfRound.laneEnd, hfRound.gaps, xpRound(hfLength(hfRound.pts)), hfRound.pts.slice(0, 4),
+  hf.pointAlong(hfRound.pts, hf.cutAlong(hfRound, 325))?.map((v) => xpRound(v)), hfRoundBack.pts.slice(2, 4)],
+  ["lap", undefined, [], 860, [100, -5, 405, -5], [405, 15], [-5, -5]]);
+check("harvest forecast: minute ticks thinned to a step whose labels stay apart (18 px): 1, 2, 3, 5, 10 … min", [
+  hf.tickStep(30), hf.tickStep(12), hf.tickStep(8), hf.tickStep(4), hf.tickStep(1), hf.tickStep(0)], [1, 2, 3, 5, 20, undefined]);
 const hfSquare = [-100, -100, 100, -100, 100, 100, -100, 100];
 check("harvest forecast: the edge straight ahead without a course", [hf.edgeAhead(hfSquare, { x: 0, z: 0, heading: 90 }),
   hf.edgeAhead(hfSquare, { x: 0, z: 50, heading: 0 }), xpRound(/** @type {number} */ (hf.edgeAhead(hfSquare, { x: 0, z: 0, heading: 45 })))],
@@ -4894,6 +4908,13 @@ const hfSamples = Array.from({ length: 121 }, (_, k) => ({ t: k * 500, level: 10
 const hfRange = /** @type {[number, number]} */ (rateRange(hfSamples, 9000));
 check("harvest forecast: the last minute's rates: lowest and highest stretch of 20 s (600 and 900 L/min here); none too short",
   [xpRound(hfRange[0]), xpRound(hfRange[1]), rateRange(hfSamples.slice(0, 20), 9000)], [600, 900, undefined]);
+// unloading: a minute filling at 600 L/min (2 a second), then 4 s of the pipe at 15 000 L/min
+const { fitRate: hfFit, recentRate } = await import("./src/data/rates.js");
+const hfUnload = [...Array.from({ length: 120 }, (_, k) => ({ t: k * 500, level: 2000 + 5 * k })),
+  ...Array.from({ length: 8 }, (_, k) => ({ t: 60000 + k * 500, level: 2595 - 125 * (k + 1) }))].filter((s) => s.t >= 3000);
+check("harvest forecast: the unloading rate from the last few seconds (−15 000 L/min); the minute's line misses it; none from one sample",
+  [xpRound(/** @type {number} */ (recentRate(hfUnload, 9000))), (hfFit(hfUnload, 9000) ?? 0) > -1000, recentRate(hfUnload.slice(-1), 9000)],
+  [-15000, true, undefined]);
 
 // --- Experimental theme: the Harvester page's map (specs/0023, widgets/harvestDeck.js) ----------------------
 
@@ -4992,7 +5013,8 @@ check("harvest deck map: Close by hand: the ruler on the ahead side with the lan
   hdKept.get("fs25companion.harvestView"), hdDeck.querySelectorAll(".hd-map text").length, xpRound(384 / hd.closeView(hfRig, 0, 6, 594, 384, 1).k)],
   ["Close", false, "right", [["1", "true"], ["2", ""]], "close", 0, 78]);
 hdQ('.hd-view-key[data-value="auto"]').click();
-hdStore.set("vehicles", hdVehicles({ x: 380, level: 7000 }));
+// 7100 of 9300 L at 650 L/min: 406 m of cutting, 20 m on lane 1, the turn, then 386 m along lane 2
+hdStore.set("vehicles", hdVehicles({ x: 380, level: 7100 }));
 check("harvest deck map: Auto at the lane's end goes Close by itself; 'full' off the map pinned to its edge", [
   hdQ(".hd-tag").textContent, hdQ(".hd-marks").dataset.full, hdDeck.querySelectorAll(".hd-mark-full").length], ["Auto · Close", "pinned", 2]);
 hdStore.set("vehicles", hdVehicles({ x: 380, level: 7000, speed: 0.2 }));
@@ -5046,7 +5068,11 @@ check("harvest deck panels: the timeline unloading: Empty, then Lane end", hdMar
   inReach: true, laneEnd: 180, edge: undefined, full: undefined, band: undefined, empty: 80, room: { seconds: 80, label: "After this tank" } }))[0],
   [["empty", "Empty 1:20", "green"], ["laneEnd", "Lane end 3:00", "ink"]]);
 check("harvest deck panels: a label that would reach the next mark (or the end) sits on its left",
-  hf.labelSides([{ x: 0, w: 69 }, { x: 190, w: 130 }, { x: 325, w: 86 }, { x: 650, w: 86 }], 700), ["right", "left", "right", "left"]);
+  hf.labelSides([{ x: 0, w: 69 }, { x: 230, w: 100 }, { x: 325, w: 86 }, { x: 650, w: 86 }], 700), ["right", "left", "right", "left"]);
+check("harvest deck panels: a label that fits neither side joins the one before; never left of Now, nor over the label before", [
+  hf.labelSides([{ x: 0, w: 69 }, { x: 12, w: 120 }, { x: 400, w: 80 }], 700), hf.labelSides([{ x: 30, w: 69 }, { x: 60, w: 60 }], 700),
+  hf.labelSides([{ x: 0, w: 69 }, { x: 150, w: 100 }, { x: 190, w: 60 }], 700)],
+  [["right", "joined", "right"], ["right", "joined"], ["right", "joined", "joined"]]);
 
 // the panels in the page (the deck above, on lane 1 with the course)
 hdStore.set("vehicles", hdVehicles({ harvest: { trailers: [hdTrl(40, 9, 7000)], pipe: { over: false, discharging: false } },
@@ -5087,6 +5113,40 @@ const hdSpeedAt = hdSpeedText();
 hdStore.set("vehicles", hdVehicles({ speed: 11.3 }));
 check("harvest deck panels: the readout's speed with the header's limit in cyan; amber over it", [hdSpeedAt, hdSpeedText()],
   [["km/h7.2≤ 10", undefined], ["km/h11.3≤ 10", "warn"]]);
+
+// the live check's findings (2026-11-30): standing, unloading, once empty, the ticks at a low rate
+const hdTank = () => [hdQ(".hd-tank-label").textContent, hdQ(".hd-tank-time").textContent, hdQ(".hd-tank-rate").textContent,
+  [...hdDeck.querySelectorAll(".hd-mark")].map((m) => /** @type {HTMLElement} */ (m).dataset.mark)];
+hdStore.set("cab", hdCab({ steering: hdSteer }));
+hdStore.set("vehicles", hdVehicles({ speed: 0 }));
+check("harvest deck panels: standing (Ready): '–' for the time, no rate, no marks, no path, though the last minute had a rate",
+  [hdQ('.hd-top-box[data-box="job"]').textContent, ...hdTank(), hdQ(".hd-path").getAttribute("points")], ["Ready", "Time to full", "–", "", [], ""]);
+/** @type {any} */ (hdRates).recent = () => -15000;
+hdStore.set("cab", hdCab({ steering: hdSteer, pipeOut: true }));
+hdStore.set("vehicles", hdVehicles({ speed: 0, harvest: { trailers: [hdTrl(40, 4, 7000, true)], pipe: { over: true, discharging: true } },
+  others: [{ id: 40, name: "Fliegl ASW 271", x: 100, z: -6 }] }));
+check("harvest deck panels: unloading: the time to empty from the last few seconds' rate, EMPTY on the timeline", hdTank(),
+  ["Time to empty", "0:24", "−15.0 kL/min", ["empty"]]);
+hdRates.rate = () => -10800;
+/** @type {any} */ (hdRates).recent = () => undefined;
+hdStore.set("vehicles", hdVehicles({ speed: 0, level: 0, harvest: { trailers: [hdTrl(40, 4, 7000, true)], pipe: { over: true, discharging: false } },
+  others: [{ id: 40, name: "Fliegl ASW 271", x: 100, z: -6 }] }));
+check("harvest deck panels: once empty and the flow stopped: no longer unloading, no 'Fits', no 'After this tank'", [...hdTank(),
+  hdQ(".hd-room-big").textContent, hdDeck.querySelector(".hd-room-bar")?.textContent ?? ""], ["Time to full", "–", "", [], "1.4", ""]);
+hdRates.rate = () => 340;
+hdStore.set("vehicles", hdVehicles({ level: 6000 }));
+hdSizes[2]?.(150, 300);
+check("harvest deck panels: minute ticks at 340 L/min in a 300 px tank: every 2 min, none under FULL (4, 6, 8 min)",
+  [...hdDeck.querySelectorAll(".hd-ticks span")].map((s) => s.textContent), ["4 min", "6 min", "8 min"]);
+hdRates.rate = () => 650;
+/** @type {any} */ (hdRates).recent = undefined;
+const hdLong = () => [hdQ(".hd-tank-time").textContent, hdQ(".hd-tank-time").dataset.long];
+hdStore.set("vehicles", hdVehicles());
+const hdShort = hdLong();
+hdStore.set("vehicles", hdVehicles({ level: 100 }));
+check("harvest deck panels: a time of 10:00 or more is marked long (a size smaller, to fit the column)", [hdShort, hdLong()],
+  [["5:05", "false"], ["14:09", "true"]]);
+hdStore.set("vehicles", hdVehicles());
 
 // --- icons (ui/icons.js) --------------------------------------------------------
 
