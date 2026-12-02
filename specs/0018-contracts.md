@@ -782,3 +782,8 @@ Open after the build, for Vincent:
   Scheduler's `onChange`), and again after a file rotation; fields,
   farmlands and hotspots too. Yesterday's 75 s stream: 1145 kB → 671 kB.
   No change a viewer sees.
+- 2026-12-02: live on mod 0.24.3 (Solek): accept from the dashboard
+  (Fertilizing, field 61, with lease) answered ok and the `contracts`
+  topic followed in the same frame; the Contracts tab showed it as yours,
+  Preparing, at once. Over 133 s on 0.24.2: fields, farmlands and
+  hotspots sent 1 to 2 times, contracts 6.
