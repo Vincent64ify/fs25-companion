@@ -193,6 +193,10 @@ test("transport rotates by truncating and keeps counting seq", function()
     os.remove(path)
 end)
 
+test("transport rotates at 8 MB by default", function()
+    eq(Transport.new("x").maxBytes, 8 * 1024 * 1024)
+end)
+
 test("transport open fails cleanly", function()
     local t = Transport.new("/nonexistent-dir/x/stream.ndjson")
     local ok = t:open()

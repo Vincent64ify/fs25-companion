@@ -32,7 +32,7 @@ src/
   Json.lua        JSON encoder (NaN/inf -> null, sorted keys)
   Geo.lua         one heading convention: degrees, 0 = north (-Z), clockwise
   Api.lua         guarded calls for game API names that aren't verified
-  Transport.lua   file open / write / flush / rotate at 2 MB, seq counter
+  Transport.lua   file open / write / flush / rotate at 8 MB, seq counter
   Scheduler.lua   runs each collector at its interval, under pcall
   state/          VehicleState, the readers vehicles, cab and commands share:
                   Lights, Motor (engine, cruise, AI), Tools, Rig, Steering
@@ -56,7 +56,7 @@ tests/run.lua     offline tests with a stubbed game
 ```
 
 `seq` counts up for the whole session, across rotations. `t` is game time
-in ms. When the file reaches 2 MB it is reopened with `"w"` and `hello` is
+in ms. When the file reaches 8 MB it is reopened with `"w"` and `hello` is
 sent again.
 
 What each topic's data holds is described once, in

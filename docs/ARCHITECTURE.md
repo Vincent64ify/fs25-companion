@@ -34,7 +34,7 @@ The dashboard (browser): store → map layers and widgets, drawn by a theme
   logs once. Slow work (the farmland grid) is cut into slices per frame,
   and a costly topic (contracts) checks for changes every frame without
   collecting ([mod/README.md](../mod/README.md)).
-- **Rotation.** At 2 MB the mod reopens the file with `"w"`, which empties
+- **Rotation.** At 8 MB the mod reopens the file with `"w"`, which empties
   it, then sends `hello` again, the last data of every topic sent once or
   only on change,
   and the command answers of the last 5 s

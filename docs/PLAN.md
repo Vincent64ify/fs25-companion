@@ -55,6 +55,13 @@ Later ideas for FS25 Companion, with no history and no checks. Elsewhere:
   Assist's settings work only where the game is the server. Not checked:
   what a client's mod can read and press, and that money, fields and
   contracts are the player's own farm's.
+- **Parked vehicles only on change** (Vincent, 2026-12-02): `vehicles`
+  sends every vehicle on the map twice a second, about 13 kB with a
+  contract's lease machines, and most of it is the same each time. Send a
+  vehicle that hasn't moved or changed less often, with the companion
+  merging them. A Protocol change, so a spec; only if the stream's size
+  ever matters (mod 0.24.2 sends the slow topics only on change, 0.24.3
+  rotates at 8 MB).
 - **Tray app:** the companion as a system-tray app, packaged with
   PyInstaller.
 - **A hosted relay:** a separate service, plus a `--relay <url>` option on

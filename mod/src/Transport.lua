@@ -17,7 +17,9 @@ Transport.__index = Transport
 Companion.Transport = Transport
 
 Transport.PROTOCOL_VERSION = 1
-Transport.DEFAULT_MAX_BYTES = 2 * 1024 * 1024
+-- 8 MB (mod 0.24.3): a rotation every few minutes even with a busy
+-- vehicles topic; a late reader reads it in two polls (companion/tail.py)
+Transport.DEFAULT_MAX_BYTES = 8 * 1024 * 1024
 
 function Transport.new(path, maxBytes)
     local self = setmetatable({}, Transport)
