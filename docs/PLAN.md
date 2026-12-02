@@ -9,6 +9,57 @@ Later ideas for FS25 Companion, with no history and no checks. Elsewhere:
 - a feature's live check: its spec; game names nobody has confirmed:
   [GAME-API.md](GAME-API.md#not-verified-yet).
 
+## Where it's going
+
+(Vincent, 2026-12-02; the research behind it:
+[reports/FS25 new save next feature.md](../reports/FS25%20new%20save%20next%20feature.md).)
+
+**No game menu but the settings.** A player never opens a game menu
+except the game's settings. Construction stays in the game too: buildings
+are placed in the world. Each game menu becomes a dashboard page: first
+what it shows, then what it does, in a second spec (as contracts went,
+0018 then 0019). Pages still missing, roughly by what they're worth to a
+new save:
+
+- **Prices:** every sell point's price per fill type, the best one, and
+  how far today's price is from the year's peak. A new save has no
+  history, so the year's curve has to come from the game
+  (`economyManager`'s historic price and seasonal factor, names only so
+  far: a live key dump first).
+- **Calendar**, folded into the field plan: what can be sown this month,
+  and each field's steps in the order they're done (the field panel's
+  Needs row grows into it).
+- **Garage:** each vehicle's fuel, damage, upkeep; repair, sell.
+- **Finances:** income and costs, the loan and its daily interest; take
+  and repay.
+- **Productions**, **Animals**, **Workers** (hire, stop, where they are)
+  and **Statistics**.
+- **Shop:** buy and lease machines. Images: base game ones from the game's
+  install, a mod's from its zip in the mods folder; a DLC's are inside its
+  encrypted `.pdlc`, so they need a fallback (brand and category, or
+  GIANTS' website, if an item can be matched to its picture there).
+  Images stay on the player's PC, never in the repo.
+
+**The advisor.** With every page built, the dashboard says what to do
+next, at all times, for the way this player plays:
+
+- **One scale:** money per hour of the player's own time. Game speed and
+  AI workers change how much work an hour of the player buys.
+- **The player's style:** a short wizard when the companion sees a save
+  for the first time, and again from Settings on an existing save. What
+  they enjoy (contracts, crops, animals, productions, forestry), whether
+  they hire workers, how much debt they'll take, the current goal ("save
+  for a combine"). Kept per save in the companion, so every tablet shares
+  it. What the player actually does may tune it later; the advisor always
+  says why.
+- **One tap from doing it:** each recommendation opens the page that does
+  it ("Take contract 14" opens it with Accept ready).
+- **The save's own settings:** stones, lime, weeds, seasonal growth and
+  Precision Farming change what's worth doing, so one shared helper reads
+  them for every page.
+- **It grows with the pages:** a first advisor on contracts and the
+  player's fields; each new page's spec adds its data to it.
+
 ## Later
 
 - **The game's time scale** (Vincent, 2026-11-10): what runs on the game
@@ -17,8 +68,6 @@ Later ideas for FS25 Companion, with no history and no checks. Elsewhere:
   [specs/0017](../specs/0017-game-speed.md)). Vehicles keep real-time
   rates, so the dashboard's estimates need nothing
   ([specs/0021](../specs/0021-gps-screen.md)).
-- **Sell prices:** a `prices` topic (sell point → fill type → price, about
-  every 60 s); how to show it is open.
 - **GPS settings: as last time with this tool** (Vincent, 2026-11-26,
   from [specs/0022](../specs/0022-steering-assist-settings.md)'s
   revision 3; sketched on the GPS canvas's board "Glance day recall"):
