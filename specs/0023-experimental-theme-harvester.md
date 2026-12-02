@@ -103,16 +103,17 @@ like any theme.
 
 Measured at 1158 × 676. On 1180 × 820 the page gets the extra room.
 
-- **Status strip** (top, 44 tall and its 2 px rule, 10 px in from the
-  screen's sides for the iPad mini's round corners): the same
-  information as New Holland style's status bar:
+- **Status strip** (top, 44 tall and its 2 px rule, edge to edge): the
+  same information as New Holland style's status bar:
   - on the left, a SETTINGS key, the map's name and the alerts ("NO
     ALERTS" when none);
   - in the centre, a boxed pill with season · day · time and the game
     speed in cyan ("×5"), which opens the game speed panel (spec 0017);
     the box is drawn 34 tall, its key 44;
   - on the right, weather and temperature, money, the connection as a
-    square lamp with LIVE, WAITING or OFFLINE, and a FULL SCREEN key.
+    square lamp with LIVE, WAITING or OFFLINE, and a FULL SCREEN key. In
+    the Home Screen app, which has no FULL SCREEN key, the connection
+    ends the strip 14 px in from its edge (a key's padding).
 - **Control column** (right, 156 wide): two labelled groups (cyan
   capitals), LIGHTS (Lights, Hi beam, Beacon, Hazard, Turn L, Turn R) and
   DRIVE (Cruise−, Cruise+, Cruise, Engine, Steer in Steering Assist mode or
@@ -575,3 +576,9 @@ grain trailer):
     HARVEST STOPS".
 
   Every live check passed.
+- 2026-12-01: the status strip's 10 px side padding is undone (Vincent:
+  no part of the dashboard sits in the iPad mini's round corners). What
+  looked wrong was only LIVE. The Home Screen app hides the FULL SCREEN
+  key, so the connection ended the strip flush against the screen's
+  edge. It now sits 14 px in, only then. Checked in the browser pane at
+  1158 × 676, with the key shown and hidden.

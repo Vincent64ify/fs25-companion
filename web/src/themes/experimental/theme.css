@@ -108,9 +108,8 @@ button { font: inherit; color: inherit; }
   grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr) max-content;
   align-items: center;
   gap: 14px;
-  /* 10 px from the screen's sides: the iPad mini's corners are round */
-  padding: env(safe-area-inset-top, 0px) calc(10px + env(safe-area-inset-right, 0px)) 0
-    calc(10px + env(safe-area-inset-left, 0px));
+  padding: env(safe-area-inset-top, 0px) calc(0px + env(safe-area-inset-right, 0px)) 0
+    calc(0px + env(safe-area-inset-left, 0px));
   background: var(--x-bar);
   border-bottom: 2px solid var(--x-rule);
   white-space: nowrap;
@@ -119,6 +118,8 @@ button { font: inherit; color: inherit; }
 .status-start, .status-end { display: flex; align-items: center; gap: 14px; min-width: 0; height: 44px; }
 .status-centre { display: flex; justify-content: center; }
 .status-end { justify-content: flex-end; }
+/* in the Home Screen app there's no Full screen key: LIVE ends the strip, a key's padding in from the edge */
+.status-end:has(.fullscreen-button[hidden]) { padding-right: 14px; }
 .settings-button, .status-button { height: 44px; padding: 0 14px; border-width: 0 2px 0 0; }
 .status-button { border-width: 0 0 0 2px; }
 .settings-button[aria-expanded="true"], .status-button[aria-pressed="true"] {
