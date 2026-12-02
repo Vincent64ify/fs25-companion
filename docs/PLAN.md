@@ -12,7 +12,7 @@ Later ideas for FS25 Companion, with no history and no checks. Elsewhere:
 ## Where it's going
 
 (Vincent, 2026-12-02; the research behind it:
-[reports/FS25 new save next feature.md](../reports/FS25%20new%20save%20next%20feature.md).)
+[research/fs25-new-save-next-feature.md](research/fs25-new-save-next-feature.md).)
 
 **No game menu but the settings.** A player never opens a game menu
 except the game's settings. Construction stays in the game too: buildings
