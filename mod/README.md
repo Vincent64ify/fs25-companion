@@ -68,14 +68,14 @@ What each topic's data holds is described once, in
 | `env` | 1 Hz | day, season, time, weather, temperatures, money per farm, the player's units |
 | `player` | 10 Hz | position, heading, in a vehicle or not, vehicle id, farm |
 | `vehicles` | 2 Hz | every vehicle: pose, name, type, farm, AI, hitched or not, speed. The one you drive also carries its engine, fuel, gear, wear, fills and each attached tool, and its own working width, work spans and spray spans when it has them (a self-propelled sprayer); a combine its `harvest`: the trailers in reach that take its crop and its pipe ([spec 0023](../specs/0023-experimental-theme-harvester.md)) |
-| `hotspots` | 0.1 Hz | the PDA's places: category, name, position, owner farm, visible; fields, vehicles, AI and the player are left out |
-| `farmlands` | 0.1 Hz | id, owner farm (0 = nobody), price, area, centre, listed |
+| `hotspots` | read every 10 s, sent when it changed, and after each rotation | the PDA's places: category, name, position, owner farm, visible; fields, vehicles, AI and the player are left out |
+| `farmlands` | read every 10 s, sent when it changed, and after each rotation | id, owner farm (0 = nobody), price, area, centre, listed |
 | `farmland_grid` | once per map, and after each rotation | the farmland id per 4 m cell (at most 512 cells a side), run-length encoded |
 | `crop_types` | once per map, and after each rotation | fruit types with the PDA's colours and growth thresholds, ground type names, lime / plow / spray maximums |
 | `field_outlines` | once per map, and after each rotation | each field's outline in world meters |
-| `fields` | every 15 s | each field's state (fruit, growth, ground, spray, lime, plow, roller, stubble, weeds, stones), farmland, sign position, area |
+| `fields` | read every 15 s, sent when it changed, and after each rotation | each field's state (fruit, growth, ground, spray, lime, plow, roller, stubble, weeds, stones), farmland, sign position, area |
 | `cab` | every frame, sent only on change | what the controls show: lights, engine, cruise, AI worker, Steering Assist (`steering`: mode, state, canSteer; specs/0020; courseKey, onField; specs/0021), the rig (the vehicle and every attached tool, with what each can do and its state) |
-| `contracts` | every 2 s, and at once when the game's list changes (a contract new or gone, or its status or farm moved) or the last lease machine's shop file is read | the game's contracts, read-only: the ones on offer and your farm's, each with its reward, lease price and vehicles, time left, completion, expected and delivered litres and sell point; the per-farm limit, the game's success factors, the shop's place (where leased machines appear), and your own tools ([spec 0018](../specs/0018-contracts.md)); a finished one's `total`, what hand in books ([spec 0019](../specs/0019-contract-actions.md)); also sent with a contract command's ack |
+| `contracts` | read every 2 s and sent when it changed (and after each rotation), and at once when the game's list changes (a contract new or gone, or its status or farm moved) or the last lease machine's shop file is read | the game's contracts, read-only: the ones on offer and your farm's, each with its reward, lease price and vehicles, time left, completion, expected and delivered litres and sell point; the per-farm limit, the game's success factors, the shop's place (where leased machines appear), and your own tools ([spec 0018](../specs/0018-contracts.md)); a finished one's `total`, what hand in books ([spec 0019](../specs/0019-contract-actions.md)); also sent with a contract command's ack |
 | `steering_course` | every 500 ms, sent when the course is new or its done lanes or the lane under you change; nothing without a course | the controlled vehicle's Steering Assist course: the field's outline, every lane and headland piece as a polyline, the lanes the game marks done and the one under you, its `key` the cab's `courseKey` ([spec 0021](../specs/0021-gps-screen.md)) |
 | `steering_preview` | the frame after it changes | the course the game's builder made for the dashboard's Steering Assist settings before Apply, never given to the vehicle: `key`, `for` (the settings as sent), `state` building, ready (the course in `steering_course`'s shape), none or failed ([spec 0022](../specs/0022-steering-assist-settings.md)) |
 | `command_ack` | the frame a command runs, with `cab` | the command's number and `ref`, ok or the reason, what ran (`via`), `already` when nothing had to |
@@ -89,7 +89,9 @@ Add `src/collectors/<Name>.lua` returning
 `{ topic = "...", interval = ms, collect = function(ctx) return data end }`,
 list it in `modDesc.xml` and register it in `Companion.lua`. Optional:
 `reset()` clears per-map state, and `resend = true` re-sends the last data
-after a file rotation (for topics sent once), and `changed()`, asked every
+after a file rotation (for topics sent once), `onChange = true` sends data
+only when it differs from the last sent, and again after a rotation (for
+topics read often that rarely change), and `changed()`, asked every
 frame between the interval's runs, runs the collector at once when it
 answers true (see `Contracts.lua`). Expensive work is a cursor
 job: `interval = 0`, a bounded slice per call, and `nil` until done (see

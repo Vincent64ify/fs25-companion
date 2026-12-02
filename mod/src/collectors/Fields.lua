@@ -56,6 +56,7 @@ end
 Companion.Collectors.Fields = {
     topic = "fields",
     interval = 15000,
+    onChange = true,
     collect = function(ctx)
         if g_fieldManager == nil then
             return nil

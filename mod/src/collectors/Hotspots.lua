@@ -70,6 +70,7 @@ end
 Companion.Collectors.Hotspots = {
     topic = "hotspots",
     interval = 10000,
+    onChange = true,
     collect = function(ctx)
         local hud = g_currentMission.hud
         local ingameMap = hud ~= nil and hud.ingameMap or nil

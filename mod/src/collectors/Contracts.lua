@@ -370,6 +370,8 @@ end
 Companion.Collectors.Contracts = {
     topic = "contracts",
     interval = 2000,
+    -- Scheduler.lua: sent only when it changed
+    onChange = true,
     reset = function()
         shop = {}
         pending = {}

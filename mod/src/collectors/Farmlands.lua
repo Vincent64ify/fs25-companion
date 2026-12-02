@@ -16,6 +16,7 @@ end
 Companion.Collectors.Farmlands = {
     topic = "farmlands",
     interval = 10000,
+    onChange = true,
     collect = function(ctx)
         local manager = g_farmlandManager
         if manager == nil then

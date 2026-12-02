@@ -35,7 +35,8 @@ The dashboard (browser): store → map layers and widgets, drawn by a theme
   and a costly topic (contracts) checks for changes every frame without
   collecting ([mod/README.md](../mod/README.md)).
 - **Rotation.** At 2 MB the mod reopens the file with `"w"`, which empties
-  it, then sends `hello` again, the last data of every topic sent once,
+  it, then sends `hello` again, the last data of every topic sent once or
+  only on change,
   and the command answers of the last 5 s
   ([spec 0004](../specs/0004-acks-survive-rotation.md)), so a reader that
   starts late still gets `hello` and every topic's latest data.

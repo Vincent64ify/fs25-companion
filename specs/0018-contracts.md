@@ -264,8 +264,9 @@ canvas first.
 
 ## Data contract
 
-- **Mod → companion:** a new `contracts` topic, about every 2 s (a running
-  contract's completion changes every 2.5 s in the game), from a new
+- **Mod → companion:** a new `contracts` topic, read about every 2 s (a
+  running contract's completion changes every 2.5 s in the game) and sent
+  only when it changed, and again after a file rotation (mod 0.24.2), from a new
   collector `mod/src/collectors/Contracts.lua`. Protocol v1, no `v` change.
   Between those sends the collector's `changed()` reads the game's list
   every frame and sends at once when a contract is new or gone, or its
@@ -776,3 +777,8 @@ Open after the build, for Vincent:
   cruise top only for the tool on your rig, the Plan's `Scheduler.lua`,
   stale table rows. No change a vanilla game shows; Status stays
   live-checked.
+- 2026-12-02: mod 0.24.2 (docs/NEXT.md, the stream rotating every ~43 s):
+  the topic is still read every 2 s but sent only when it changed (the
+  Scheduler's `onChange`), and again after a file rotation; fields,
+  farmlands and hotspots too. Yesterday's 75 s stream: 1145 kB → 671 kB.
+  No change a viewer sees.

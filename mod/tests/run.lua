@@ -311,6 +311,32 @@ test("scheduler runs a collector at once when it says it changed", function()
     assert(logs[1]:find("topic list changed failed", 1, true), logs[1])
 end)
 
+test("scheduler sends an onChange topic only when its data changed", function()
+    local tr = fakeTransport()
+    local s = Scheduler.new(tr, function() end)
+    local value = 1
+    s:add({ topic = "hello", interval = nil, collect = function() return { hi = 1 } end })
+    s:add({ topic = "slow", interval = 100, onChange = true,
+        collect = function() return { items = { { id = "a", n = value } } } end })
+    local ctx = { time = 0 }
+    for _ = 1, 10 do
+        s:update(100, ctx)
+    end
+    eq(#tr.sent, 1, "the same data is sent once")
+    value = 2
+    s:update(100, ctx)
+    eq(#tr.sent, 2, "a change is sent at the next run")
+    eq(tr.sent[2].data.items[1].n, 2)
+    s:update(100, ctx)
+    eq(#tr.sent, 2, "and not again")
+    s:resend(ctx)
+    eq(#tr.sent, 4, "after a rotation: hello, then the last data")
+    eq(tr.sent[4].topic, "slow")
+    eq(tr.sent[4].data.items[1].n, 2)
+    s:update(100, ctx)
+    eq(#tr.sent, 4, "still unchanged after the resend")
+end)
+
 test("scheduler resets collectors and resends the last data after a rotation", function()
     local tr = fakeTransport()
     local s = Scheduler.new(tr, function() end)
