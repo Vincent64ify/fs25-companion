@@ -430,7 +430,8 @@ function roomIn(t, loadMass) {
  * only its own litres of the rise, so two bags emptied together are both
  * booked. A bag that pours goes in the log once per target, with what it
  * poured while that target was the one; taking the tool off with its bags
- * or pallets on isn't a load (the live check, 2026-12-05).
+ * or pallets on isn't a load, but what the bags poured before still is
+ * (the live checks, 2026-12-05).
  * @param {{get: (key: string) => any, subscribe: (key: string, fn: () => void) => any}} store
  * @param {{now?: () => number}} [opts] the clock for the 2 s (tests)
  */
@@ -511,11 +512,12 @@ export function createTally(store, opts = {}) {
   };
 
   // a bag or pallet off the forks or hook: what it poured, by target; else
-  // all it held, to the target there
+  // all it held, to the target there. Taken off with its tool (Detach),
+  // only what it poured: the rest was never delivered
   const setDown = (/** @type {LoadLine} */ line, /** @type {Map<unknown, {targetId: unknown, targetName?: string,
-    litres: number, time?: number}>} */ poured, /** @type {Vehicle} */ v) => {
+    litres: number, time?: number}>} */ poured, /** @type {Vehicle} */ v, /** @type {boolean} */ withTool) => {
     const parts = [...poured.values()].filter((p) => p.litres >= 1);
-    if (!parts.length) return count({ ...line, tonnes: line.tonnes ?? 0 }, v);
+    if (!parts.length) return withTool ? undefined : count({ ...line, tonnes: line.tonnes ?? 0 }, v);
     const per = typeof line.massPerLiter === "number" ? line.massPerLiter : 0;
     total(line, parts.reduce((sum, p) => sum + p.litres * per, 0));
     for (const p of parts) note(line, p.litres, p.litres * per, p.targetId, p.targetName, p.time);
@@ -549,7 +551,8 @@ export function createTally(store, opts = {}) {
       const base = baseline.get(t.id);
       if (base === undefined || level < base) baseline.set(t.id, level);
     }
-    if (roomIn(t)?.full) {
+    // Full closes its group once none of its loads still waits for the level
+    if (roomIn(t)?.full && !pending.some((p) => p.entry.targetId === t.id)) {
       for (let i = log.length - 1; i >= 0; i--) {
         if (log[i].targetId !== t.id || log[i].pending) continue;
         if (!log[i].full) {
@@ -614,7 +617,7 @@ export function createTally(store, opts = {}) {
         litres, poured });
     });
     for (const [id, bag] of held) {
-      if (!kept.has(id) && bag.line && !toolLeft) setDown(bag.line, bag.poured, v);
+      if (!kept.has(id) && bag.line) setDown(bag.line, bag.poured, v, toolLeft);
     }
     held = kept;
     book(v);
@@ -1279,6 +1282,8 @@ export function paceOf(entries, nowMin) {
 
 /** "13 loads · 22.5 t". @param {number} n @param {number} t @param {LoadKind|undefined} kind */
 const sessionText = (n, t, kind) => `${n} ${unitWord(kind, n)} · ${fmt(t, 1)} t`;
+/** "1.1 t"; under 0.1 t, which reads "0.0 t", the litres: "70 L". @param {number} t @param {number} litres */
+const massOrLitres = (t, litres) => (t >= 0.05 ? `${fmt(t, 1)} t` : `${litresText(litres)} L`);
 
 /**
  * The session strip (revision 3), under the cards with a loader: this
@@ -1390,7 +1395,8 @@ export function sessionLog(store, opts = {}) {
     const tailEl = h("span", { className: "veh-log-tail", text: tail });
     tailEl.hidden = !tail;
     const el = h("div", { className: "veh-log-group" }, h("div", { className: "veh-log-head" }, h("b", { text: name }), stateEl,
-      h("span", { text: `${entries.length} ${unitWord(entries[0]?.kind, entries.length)} · ${fmt(t, 1)} t` }), tailEl));
+      h("span", { text: `${entries.length} ${unitWord(entries[0]?.kind, entries.length)} · ${massOrLitres(t,
+        entries.reduce((s, e) => s + e.litres, 0))}` }), tailEl));
     if (rows) el.append(...entries.map((e, i) => row(e, i + 1)).reverse());
     return el;
   };

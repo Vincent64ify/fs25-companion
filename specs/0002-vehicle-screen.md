@@ -1,6 +1,6 @@
 # 0002: Vehicle and Loader screens
 
-Status: live-checked (revision 3, mod 0.25.0, 2026-12-05, its fixes built, their live check open; revision 2, 2026-10-27; revision 1, mod 0.8.6, 2026-10-26)
+Status: live-checked (revision 3, mod 0.25.0, 2026-12-05, and its fixes; revision 2, 2026-10-27; revision 1, mod 0.8.6, 2026-10-26)
 Mod: 0.25.0 (revision 3; revisions 1 and 2: 0.8.6) · Started: 2026-10-25 · Design: [THEMES.md, Vehicle screen](../docs/THEMES.md#the-vehicle-tab)
 (revised by this spec),
 canvas [FS25 Companion: Vehicle screen](https://claude.ai/artifact/UCGXbQrd4gTozRk67NcnWw);
@@ -161,7 +161,9 @@ the session strip, full width. The column stays as it is.
       load 4 · 2,498 L · 1.7 t");
     - one that got Full, or that you left for another, closes to one
       line ("Krampe Bandit 750 · Full · 9 loads · 15.6 t ·
-      08:50–09:22");
+      08:50–09:22"); Full closes it only once none of its loads still
+      waits for its level, so two bags that fill it stay one group;
+    - a group under 0.1 t gives its litres ("1 bag · 70 L");
     - a load goes to a target only if that target's level rose by it
       (Vincent, 2026-12-05). A bucket tipped on the ground beside the
       trailer, or a load with no target, goes under "Elsewhere": one
@@ -173,7 +175,8 @@ the session strip, full width. The column stays as it is.
       Väderstad, 123 L into a Pöttinger); it's one bag in the totals.
       A bag set down without pouring counts all it held, as a pallet;
     - taking the tool off (Detach) with its bags or pallets on isn't a
-      load (the live check's fixes, 2026-12-05).
+      load, but what the bags poured before still is, under each target
+      (the live checks' fixes, 2026-12-05).
   - **Times:** the game's clock, as on the pill.
   - **Foot:** "Pace ≈ 20 loads an hour · 34 t/h", in game hours over the
     last 15 game minutes, from 3 loads. With a target: "Full at
@@ -212,7 +215,7 @@ the session strip, full width. The column stays as it is.
     becomes one load in the totals and one log row per target; each
     target's level is kept from when it was last the target, so a row
     for an earlier one is still compared. Carried loads gone in the same
-    message as a loader tool aren't counted.
+    message as a loader tool count only what they poured.
   - `vehicleScreen.js`: `loadCard` becomes the load column with Detach;
     `targetCard` becomes the fill line, count and side panel; new
     `sessionStrip` and `sessionLog`.
@@ -593,8 +596,11 @@ Automated, revision 3 (written before the code):
   in the log, only with loads.
 - [x] `web/test.html` "loader: side panel": tanks with more than one unit;
   distribution with a surface (thirds, Low here); none otherwise.
+- [x] `web/test.html` "loader: session log: a target Full while its loads
+  wait stays one group"; "a group under 0.1 t gives litres".
 - [x] `web/test.html`, the live check's fixes: "loader: tally: taking the
-  tool off with its bags or pallets isn't a load"; "a bag poured into
+  tool off with its bags or pallets isn't a load"; "taking the tool off
+  keeps what its bags poured"; "a bag poured into
   several targets books each what it got"; "two bags emptying together
   into one seeder are both booked to it"; "loader: side panel: an empty
   tank that takes the load names it"; "loader: count: a last load under
@@ -629,9 +635,9 @@ split needs the game: whether the target switches to the next seeder
 before its level starts to rise. The other fixes only show data already
 seen live, and the checks in `web/test.html` cover them (Vincent,
 2026-12-05):
-- [ ] One bag poured into two seeders (the Merlo with the bigbag lifter),
+- [x] One bag poured into two seeders (the Merlo with the bigbag lifter),
   then set down: a row under each with what it got; the strip counts one
-  bag.
+  bag. (Taking the lifter off with the bags on counts too.)
 
 Live check (mod 0.8.6; a tractor with a front loader, a bucket, pallet
 forks and a bigbag lifter; a trailer and a seeder nearby; the spike is
@@ -1024,3 +1030,26 @@ Live check, revision 2 (no mod change: reload the dashboard):
   failing as the live check found. Their live check is open.
 - 2026-12-05: the fixes' live check cut to one box, the bag split over
   two seeders, the only one that depends on the game (Vincent).
+- 2026-12-05: live check of the bag split, failed: Vincent poured two
+  bags into the Versa and the Pöttinger, then took the lifter off with
+  them on (the dashboard's Detach, acked ok at 18:36:07). The Detach rule
+  dropped the bags whole, pours and all: the log stayed empty. Fixed:
+  Detach drops only what the bags still held; what they poured is booked
+  as usual. 1 new check in `web/test.html` (561, all green). The box is
+  still open.
+- 2026-12-05: live check of the bag split, confirmed by Vincent (mod
+  0.25.0, the dashboard reloaded with the Detach fix): two bags on the
+  Quicke lifter poured into the Väderstad FH 2200 (the Valtra's front
+  hopper), then the Pöttinger Aerosem VT 5000 DD to Full, and the lifter
+  taken off with them on (Detach acked ok at 18:41:22). The log booked
+  the FH 2200's pour to it, as Vincent poured (the target had switched
+  before its level rose), and the Pöttinger's to the Pöttinger; the
+  strip read "2 bags · 0.2 t". Found: the Pöttinger's two rows went in
+  two groups, each Full (the first booked was seen full and closed its
+  group before the second was booked a message later); a group under
+  0.1 t reads "0.0 t" in the log.
+- 2026-12-05: the bag check's two log fixes, web only: Full closes a
+  target's group only once none of its loads waits for the level (the
+  Pöttinger stays one group, "Full · 2 bags"); a group under 0.1 t gives
+  litres. 2 new checks in `web/test.html` (563, all green), seen failing
+  first as the game showed.

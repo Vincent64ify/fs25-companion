@@ -2109,6 +2109,18 @@ check("loader: the gauge's text on the fill", [gOver(1640), gOver(2000), gOver(1
   d.at(loaderVehicle({ bucket: 0, extra: { implements: [loaderVehicle().implements[0]] } }));
   d.at(loaderVehicle({ bucket: 0, extra: { implements: [loaderVehicle().implements[0]] } }));
   check("loader: tally: taking the tool off with its bags or pallets isn't a load", [d.tally.get().loads, d.log()], [0, []]);
+  // ... but what the bags poured before is (live check, 2026-12-05: the lifter taken off with two bags that had
+  // poured into the Versa and the Pöttinger)
+  const dp = run();
+  dp.at(bagsOn([[31, 1000, 1000], [32, 1000, 1000]], { target: versa(0) }));
+  dp.at(bagsOn([[31, 400, 1000], [32, 1000, 1000]], { target: versa(0) }));
+  dp.at(bagsOn([[31, 400, 1000], [32, 1000, 1000]], { target: versa(600) }));
+  dp.at(bagsOn([[31, 400, 1000], [32, 1000, 1000]], { target: pott(0) }));
+  dp.at(bagsOn([[31, 281, 1000], [32, 341, 1000]], { target: pott(0) }));
+  dp.at(bagsOn([], { lifter: false, target: pott(778) }));
+  dp.at(bagsOn([], { lifter: false, target: pott(778) }));
+  check("loader: tally: taking the tool off keeps what its bags poured", [dp.tally.get().loads, dp.log()],
+    [2, ["HORSCH Versa 3 AS:600", "Pöttinger Aerosem VT 5000 DD:119", "Pöttinger Aerosem VT 5000 DD:659"]]);
 
   // 2. one bag into three seeders, the level a message late: each what it got
   const sp = run();
@@ -2139,6 +2151,37 @@ check("loader: the gauge's text on the fill", [gOver(1640), gOver(2000), gOver(1
   for (let i = 0; i < 8; i++) two.at(bagsOn([]));
   check("loader: tally: two bags emptying together into one seeder are both booked to it", [two.tally.get().loads, two.log()],
     [3, ["Pöttinger Aerosem VT 5000 DD:1000", "Pöttinger Aerosem VT 5000 DD:323", "Elsewhere:1000"]]);
+
+  // a target that gets Full while its loads wait for their level stays one
+  // group, and a group under 0.1 t gives litres (live check, 2026-12-05: the
+  // Pöttinger in two groups, each Full, one "0.0 t")
+  {
+    const s = createStore();
+    let ms = 0;
+    const tally = vsc.createTally(s, { now: () => ms });
+    const logEl = vsc.sessionLog(s, { tally });
+    const strip = vsc.sessionStrip(s, { tally });
+    const p = (level, reached = false) => pott(level, { massLimit: { max: 8, mass: reached ? 8 : 7, reached } });
+    const at = (v) => { ms += 300; s.set("env", { day: 3, dayTimeMinutes: 818 }); s.set("cab", undefined);
+      s.set("vehicles", { controlledId: 1, vehicles: [v] }); };
+    at(bagsOn([[31, 1000, 1000], [32, 1000, 1000]], { target: p(1012) }));
+    at(bagsOn([[31, 930, 1000], [32, 750, 1000]], { target: p(1012) }));
+    at(bagsOn([], { lifter: false, target: p(1100, true) }));
+    at(bagsOn([], { lifter: false, target: p(1332, true) }));
+    at(bagsOn([], { lifter: false, target: p(1332, true) }));
+    const runs = vsc.logGroups(tally.log()).runs.map((r) => `${r.name}:${r.entries.length}:${r.full}`);
+    check("loader: session log: a target Full while its loads wait stays one group", runs,
+      ["Pöttinger Aerosem VT 5000 DD:2:true"]);
+    // a lone 70 L pour into the Versa, then away from it
+    at(bagsOn([[33, 1000, 1000]], { target: versa(0) }));
+    at(bagsOn([[33, 930, 1000]], { target: versa(70) }));
+    at(bagsOn([]));
+    at(bagsOn([]));
+    strip.querySelector(".veh-log-btn").click();
+    check("loader: session log: a group under 0.1 t gives litres",
+      [...logEl.querySelectorAll(".veh-log-head")].map((el) => joinKids(el)),
+      ["HORSCH Versa 3 AS · 1 bag · 70 L · 13:38", "Pöttinger Aerosem VT 5000 DD · Full · 2 bags · 0.2 t · 13:38"]);
+  }
 
   // 4. an empty tank that takes the load names what it takes
   const tS = createStore();
