@@ -426,7 +426,11 @@ function roomIn(t, loadMass) {
  * Revision 3: each load also goes in a log with the game's time and the
  * target at that moment, booked to it only if the target's level rose by
  * at least half the load since its last one (within 2 s: the level comes a
- * message later), else to no target ("Elsewhere").
+ * message later), else to no target ("Elsewhere"). A booked load uses up
+ * only its own litres of the rise, so two bags emptied together are both
+ * booked. A bag that pours goes in the log once per target, with what it
+ * poured while that target was the one; taking the tool off with its bags
+ * or pallets on isn't a load (the live check, 2026-12-05).
  * @param {{get: (key: string) => any, subscribe: (key: string, fn: () => void) => any}} store
  * @param {{now?: () => number}} [opts] the clock for the 2 s (tests)
  */
@@ -444,8 +448,15 @@ export function createTally(store, opts = {}) {
   let lastKind;
   /** @type {Map<string, {peak: number, fillType?: string, title: string, mass?: number}>} full buckets */
   let full = new Map();
-  /** @type {Map<unknown, LoadLine>} what's on the forks */
+  /**
+   * What's on the forks or hook: the most it held, its litres now, and what
+   * it poured, by the target it poured into.
+   * @type {Map<unknown, {line: LoadLine|undefined, litres: number,
+   *   poured: Map<unknown, {targetId: unknown, targetName?: string, litres: number, time?: number}>}>}
+   */
   let held = new Map();
+  /** @type {Set<unknown>} the loader tools in the rig at the last message */
+  let toolIds = new Set();
   /** @type {unknown} */
   let vehicleId;
   /** @type {LogEntry[]} oldest first */
@@ -454,6 +465,8 @@ export function createTally(store, opts = {}) {
   let pending = [];
   /** @type {Map<unknown, number>} a target's level at its last booked load, or as first seen; lower when it empties */
   const baseline = new Map();
+  /** @type {Map<unknown, number>} a target's level when it was last the target */
+  const levels = new Map();
   /** @type {Set<() => void>} */
   const listeners = new Set();
   let changed = false;
@@ -463,24 +476,49 @@ export function createTally(store, opts = {}) {
    * @param {Vehicle} v
    */
   const count = (line, v) => {
+    total(line, line.tonnes);
+    const t = targetOf(v);
+    note(line, line.litres, line.tonnes, t?.id, t ? targetName(t) : undefined, gameMinutes(store.get("env")));
+  };
+
+  // the totals: one load of `mass` t
+  const total = (/** @type {{fillType?: string, title: string, litres: number, kind: LoadKind}} */ line,
+    /** @type {number} */ mass) => {
     loads++;
-    tonnes += line.tonnes;
+    tonnes += mass;
     kinds.add(line.kind);
     const key = line.fillType || line.title;
     const entry = types.get(key) || { title: line.title, loads: 0, tonnes: 0 };
     entry.loads++;
-    entry.tonnes += line.tonnes;
+    entry.tonnes += mass;
     types.set(key, entry);
     last = { fillType: line.fillType, litres: line.litres };
     lastKind = line.kind;
-    const t = targetOf(v);
+    changed = true;
+  };
+
+  // a row in the log, waiting for its target's level
+  const note = (/** @type {{fillType?: string, title: string, kind: LoadKind}} */ line, /** @type {number} */ litres,
+    /** @type {number} */ mass, /** @type {unknown} */ targetId, /** @type {string|undefined} */ name,
+    /** @type {number|undefined} */ time) => {
     /** @type {LogEntry} */
-    const item = { time: gameMinutes(store.get("env")), fillType: line.fillType, title: line.title, litres: line.litres,
-      tonnes: line.tonnes, kind: line.kind, targetId: t?.id, targetName: t ? targetName(t) : undefined, pending: true };
+    const item = { time, fillType: line.fillType, title: line.title, litres, tonnes: mass, kind: line.kind, targetId,
+      targetName: name, pending: true };
     log.push(item);
     if (log.length > LOG_MAX) log.shift();
     pending.push({ entry: item, at: now() });
     changed = true;
+  };
+
+  // a bag or pallet off the forks or hook: what it poured, by target; else
+  // all it held, to the target there
+  const setDown = (/** @type {LoadLine} */ line, /** @type {Map<unknown, {targetId: unknown, targetName?: string,
+    litres: number, time?: number}>} */ poured, /** @type {Vehicle} */ v) => {
+    const parts = [...poured.values()].filter((p) => p.litres >= 1);
+    if (!parts.length) return count({ ...line, tonnes: line.tonnes ?? 0 }, v);
+    const per = typeof line.massPerLiter === "number" ? line.massPerLiter : 0;
+    total(line, parts.reduce((sum, p) => sum + p.litres * per, 0));
+    for (const p of parts) note(line, p.litres, p.litres * per, p.targetId, p.targetName, p.time);
   };
 
   // book the waiting loads by the target's level, then keep its baseline
@@ -488,12 +526,16 @@ export function createTally(store, opts = {}) {
   const book = (/** @type {Vehicle|undefined} */ v) => {
     const t = targetOf(v);
     const level = targetFill(t)?.level;
+    if (t && typeof level === "number") levels.set(t.id, level);
     for (const p of pending) {
       const e = p.entry;
-      const base = t && t.id === e.targetId ? baseline.get(t.id) : undefined;
-      if (typeof level === "number" && typeof base === "number" && level - base >= e.litres * BOOK_SHARE) {
+      const at = levels.get(e.targetId);
+      const base = baseline.get(e.targetId);
+      if (e.targetId !== undefined && typeof at === "number" && typeof base === "number"
+        && at - base >= e.litres * BOOK_SHARE) {
         e.pending = false;
-        baseline.set(t.id, level);
+        // it uses up its own litres of the rise: a second bag emptied with it still finds its share
+        baseline.set(e.targetId, Math.min(at, base + e.litres));
       } else if (e.targetId === undefined || now() - p.at > BOOK_WINDOW_MS) {
         e.pending = false;
         e.targetId = undefined;
@@ -525,10 +567,16 @@ export function createTally(store, opts = {}) {
       vehicleId = v?.id;
       full = new Map();
       held = new Map();
+      toolIds = new Set();
     }
     if (!v) return;
     const seen = new Set();
-    for (const tool of loaderTools(v)) {
+    const tools = loaderTools(v);
+    // a tool gone from the rig took its bags or pallets with it (Detach)
+    const nowIds = new Set(tools.map((t) => t.id));
+    const toolLeft = [...toolIds].some((id) => !nowIds.has(id));
+    toolIds = nowIds;
+    for (const tool of tools) {
       fillsOf(/** @type {any} */ (tool)).forEach((f, i) => {
         const key = `${tool.id}:${f.unit ?? i}`;
         seen.add(key);
@@ -549,14 +597,24 @@ export function createTally(store, opts = {}) {
     const kept = new Map();
     const carried = carriedOf(v);
     const lines = carried.length ? loadLines(v) : [];
-    // what each held at the most: a bag emptied into a seeder, then set
-    // down, counts what it brought
+    const t = targetOf(v);
+    // what each held at the most (a bag emptied into a seeder, then set
+    // down, counts what it brought), and what it poured into which target
     carried.forEach((c, i) => {
       const was = held.get(c.id ?? i);
-      kept.set(c.id ?? i, was && (!lines[i] || was.litres >= lines[i].litres) ? was : lines[i]);
+      const litres = lines[i]?.litres ?? 0;
+      const poured = was?.poured || new Map();
+      if (was && litres < was.litres) {
+        const into = poured.get(t?.id) || { targetId: t?.id, targetName: t ? targetName(t) : undefined, litres: 0,
+          time: gameMinutes(store.get("env")) };
+        into.litres += was.litres - litres;
+        poured.set(t?.id, into);
+      }
+      kept.set(c.id ?? i, { line: was?.line && (!lines[i] || was.line.litres >= lines[i].litres) ? was.line : lines[i],
+        litres, poured });
     });
-    for (const [id, line] of held) {
-      if (!kept.has(id) && line) count({ ...line, tonnes: line.tonnes ?? 0 }, v);
+    for (const [id, bag] of held) {
+      if (!kept.has(id) && bag.line && !toolLeft) setDown(bag.line, bag.poured, v);
     }
     held = kept;
     book(v);
@@ -649,9 +707,9 @@ function cardHead(/** @type {string} */ cls) {
 }
 
 /**
- * The gauge over the load (revision 3): a bucket's level with its %; a
- * bag's level, "1 bigbag · 62 % left"; a pallet's badge, "1 pallet"; none
- * for bare forks.
+ * The gauge over the load (revision 3): a bucket's level with its %; the
+ * bags' level, all of them together, "2 bigbags · 66 % left"; a pallet's
+ * badge, "1 pallet"; none for bare forks.
  * @param {Vehicle|undefined} v
  * @returns {{kind: "level"|"badge"|"none", pct: number, text: string}}
  */
@@ -659,9 +717,10 @@ function gaugeOf(v) {
   const lines = loadLines(v);
   const carried = carriedOf(v);
   if (carried.length) {
-    const first = lines[0];
-    if (first?.kind === "bag") {
-      const pct = first.capacity ? Math.round((100 * first.litres) / first.capacity) : 0;
+    const bags = lines.filter((l) => l.kind === "bag");
+    if (lines[0]?.kind === "bag") {
+      const capacity = bags.reduce((sum, l) => sum + (l.capacity || 0), 0);
+      const pct = capacity ? Math.round((100 * bags.reduce((sum, l) => sum + l.litres, 0)) / capacity) : 0;
       return { kind: "level", pct, text: `${carried.length} ${carried.length === 1 ? "bigbag" : "bigbags"} · ${pct} % left` };
     }
     return { kind: "badge", pct: 0, text: `${carried.length} ${carried.length === 1 ? "pallet" : "pallets"}` };
@@ -1124,7 +1183,9 @@ export function targetCard(store, opts = {}) {
       countN.textContent = String(n);
       countWord.textContent = `more ${unitWord(view.plan?.kind, n)}`;
       const last = view.lastLitres ?? 0;
-      const about = typeof view.lastTonnes === "number" ? `${fmt(view.lastTonnes, 1)} t` : `${litresText(last)} L`;
+      // under 0.1 t reads "0.0 t": litres then
+      const about = typeof view.lastTonnes === "number" && view.lastTonnes >= 0.05 ? `${fmt(view.lastTonnes, 1)} t`
+        : `${litresText(last)} L`;
       countSub.textContent = view.state === "stale" ? "The last target, still live"
         : view.plan?.partBag ? `This bag, then full bags; the last takes about ${litresText(last)} L`
           : n === 1 ? `This one takes about ${about}` : `The last one takes about ${about}`;
@@ -1134,8 +1195,11 @@ export function targetCard(store, opts = {}) {
     weightText.textContent = view.weight || "";
     weightBar.style.width = `${view.weightPct ?? 0}%`;
 
-    // the side panel: the target's tanks (more than one), else the load's distribution
-    const sideKey = JSON.stringify([view.tanks, view.surface, view.word]);
+    // the side panel: the target's tanks (more than one), else the load's
+    // distribution; an empty tank that takes the load has no fill type
+    // from the game, so it's named by what's on the loader
+    const takes = loadLines(v).find((l) => l.fillType)?.title;
+    const sideKey = JSON.stringify([view.tanks, view.surface, view.word, takes]);
     if (sideKey !== lastSide) {
       lastSide = sideKey;
       side.dataset.kind = view.tanks ? "tanks" : view.surface ? "distribution" : "none";
@@ -1146,7 +1210,7 @@ export function targetCard(store, opts = {}) {
           .sort((a, b) => Number(b.accepts === true) - Number(a.accepts === true));
         side.replaceChildren(h("span", { className: "veh-card-label veh-side-label", text: `The ${view.word}'s tanks` }),
           ...sorted.map((k) => {
-            const what = fillName(k);
+            const what = k.accepts && takes && fillName(k) === "Empty" ? takes : fillName(k);
             const note = k.accepts ? "Filling now" : what === "Empty" ? "Takes another fill" : `Takes ${what.toLowerCase()}`;
             const row = h("div", { className: "veh-tank" },
               h("div", { className: "veh-target-row" }, h("b", { text: `${what} · ${Math.round(fillPct(k))} %` }),

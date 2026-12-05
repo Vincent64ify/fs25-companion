@@ -2077,6 +2077,94 @@ check("loader: the load column's gauge", [gAt(loaderVehicle()), gAt(lifterVehicl
 const gOver = (bucket) => { gAt(loaderVehicle({ bucket })); return gCard.querySelector(".veh-gauge").dataset.over; };
 check("loader: the gauge's text on the fill", [gOver(1640), gOver(2000), gOver(1900)], ["false", "true", "true"]);
 
+// what the live check of revision 3 found (docs/NEXT.md, 2026-12-05)
+{
+  const seedsFill = (level, capacity) => [{ unit: 1, level, capacity, ...(level > 0
+    ? { fillType: "seeds", fillTitle: "Seeds", massPerLiter: 0.0005 } : {}) }];
+  // bags on the Quicke lifter: [id, level, capacity]; lifter false: it's been taken off, with its bags
+  const bagsOn = (bags, { target, lifter = true } = {}) => loaderVehicle({ bucket: 0, target,
+    carried: bags.length ? bags.map(([id, level, cap]) => ({ id, name: "Lizard Seeds", pallet: true, bigBag: true,
+      fills: seedsFill(level, cap) })) : undefined,
+    extra: { implements: [loaderVehicle().implements[0],
+      ...(lifter ? [{ id: 16, name: "Quicke BIG BAG LIFTER", typeName: "implement", category: "frontLoaderTools", depth: 2 }] : []),
+      ...bags.map(([id, level, cap]) => ({ id, name: "Lizard Seeds", typeName: "bigBag", depth: 3, fills: seedsFill(level, cap) }))] } });
+  const versa = (level, extra = {}) => ({ id: 20, name: "HORSCH Versa 3 AS", category: "seeders", categoryTitle: "Seeders",
+    distance: 4, fillType: "seeds", fills: [{ unit: 1, level, capacity: 3600, ...(level > 0
+      ? { fillType: "seeds", fillTitle: "Seeds", massPerLiter: 0.0005 } : {}), free: 3600 - level }], ...extra });
+  const pott = (level, extra = {}) => versa(level, { id: 21, name: "Pöttinger Aerosem VT 5000 DD", ...extra });
+  const run = () => {
+    const s = createStore();
+    let ms = 0;
+    const tally = vsc.createTally(s, { now: () => ms });
+    const at = (v) => { ms += 300; s.set("cab", undefined); s.set("vehicles", { controlledId: 1, vehicles: [v] }); };
+    const log = () => tally.log().map((e) => `${e.targetName ?? "Elsewhere"}:${Math.round(e.litres)}${e.pending ? ":pending" : ""}`);
+    return { at, tally, log };
+  };
+
+  // 1. taking the lifter or the forks off with their loads isn't a load
+  const d = run();
+  d.at(bagsOn([[31, 1000, 1000], [32, 1000, 1000], [33, 1000, 1000]]));
+  d.at(bagsOn([], { lifter: false }));
+  d.at(forksVehicle([seedPallet, { ...seedPallet, id: 34 }]));
+  d.at(loaderVehicle({ bucket: 0, extra: { implements: [loaderVehicle().implements[0]] } }));
+  d.at(loaderVehicle({ bucket: 0, extra: { implements: [loaderVehicle().implements[0]] } }));
+  check("loader: tally: taking the tool off with its bags or pallets isn't a load", [d.tally.get().loads, d.log()], [0, []]);
+
+  // 2. one bag into three seeders, the level a message late: each what it got
+  const sp = run();
+  sp.at(bagsOn([[31, 1000, 1000]], { target: versa(0) }));
+  sp.at(bagsOn([[31, 323, 1000]], { target: versa(0) }));
+  sp.at(bagsOn([[31, 323, 1000]], { target: versa(677) }));
+  sp.at(bagsOn([[31, 323, 1000]], { target: seederTarget(2900) }));
+  sp.at(bagsOn([[31, 123, 1000]], { target: seederTarget(3100) }));
+  sp.at(bagsOn([[31, 123, 1000]], { target: pott(500) }));
+  sp.at(bagsOn([[31, 0, 1000]], { target: pott(500) }));
+  sp.at(bagsOn([], { target: pott(623) }));
+  sp.at(bagsOn([], { target: pott(623) }));
+  check("loader: tally: a bag poured into several targets books each what it got", [sp.tally.get().loads,
+    sp.tally.get().tonnes.toFixed(2), sp.log(), sp.tally.lastLoad()],
+    [1, "0.50", ["HORSCH Versa 3 AS:677", "Väderstad Spirit 600C:200", "Pöttinger Aerosem VT 5000 DD:123"],
+      { fillType: "seeds", litres: 1000 }]);
+
+  // 3. two bags emptying together into one seeder: both booked to it
+  const two = run();
+  two.at(bagsOn([[31, 1000, 1000], [32, 323, 1000]], { target: pott(0) }));
+  two.at(bagsOn([[31, 400, 1000], [32, 0, 1000]], { target: pott(0) }));
+  two.at(bagsOn([[31, 0, 1000], [32, 0, 1000]], { target: pott(923) }));
+  two.at(bagsOn([], { target: pott(1323) }));
+  two.at(bagsOn([], { target: pott(1323) }));
+  // a bag set down unpoured still counts, to no target
+  two.at(bagsOn([[35, 1000, 1000]]));
+  two.at(bagsOn([]));
+  for (let i = 0; i < 8; i++) two.at(bagsOn([]));
+  check("loader: tally: two bags emptying together into one seeder are both booked to it", [two.tally.get().loads, two.log()],
+    [3, ["Pöttinger Aerosem VT 5000 DD:1000", "Pöttinger Aerosem VT 5000 DD:323", "Elsewhere:1000"]]);
+
+  // 4. an empty tank that takes the load names what it takes
+  const tS = createStore();
+  const tCard = vsc.targetCard(tS, { tally: vsc.createTally(tS) });
+  tS.set("vehicles", { controlledId: 1, vehicles: [bagsOn([[31, 1000, 1000]], { target: pott(0, { tanks: [
+    { unit: 1, level: 0, capacity: 3600, accepts: true },
+    { unit: 2, level: 1000, capacity: 1400, fillType: "fertilizer", fillTitle: "Solid Fertilizer" }] }) })] });
+  check("loader: side panel: an empty tank that takes the load names it",
+    [...tCard.querySelectorAll(".veh-tank")].map((r) => `${q(r, "b")}|${q(r, ".veh-tank-litres")}|${q(r, ".veh-tank-note")}`),
+    [`Seeds · 0 %|0 / ${(3600).toLocaleString()} L|Filling now`,
+      `Solid Fertilizer · 71 %|${(1000).toLocaleString()} / ${(1400).toLocaleString()} L|Takes solid fertilizer`]);
+
+  // 5. a last load under 0.1 t gives its litres
+  const lS = createStore();
+  const lCard = vsc.targetCard(lS, { tally: vsc.createTally(lS) });
+  lS.set("vehicles", { controlledId: 1, vehicles: [loaderVehicle({ target: freeTrailer(60) })] });
+  const small = [countText(lCard), q(lCard, ".veh-count-sub")];
+  lS.set("vehicles", { controlledId: 1, vehicles: [loaderVehicle({ target: freeTrailer(1000) })] });
+  check("loader: count: a last load under 0.1 t gives its litres", [small, q(lCard, ".veh-count-sub")],
+    [["1 more load", "This one takes about 60 L"], "This one takes about 0.7 t"]);
+
+  // 6. the gauge with two bags reads both
+  check("loader: the gauge with two bags reads both", gAt(bagsOn([[31, 1000, 1000], [32, 323, 1000]])),
+    "2 bigbags · 66 % left");
+}
+
 // a front loader and its tools have no lowered or raised (Vincent, 2026-10-26)
 const impS = await import("./src/widgets/vehicleTools.js");
 check("loader gear: by joint, category or type; not a loader wagon or a cultivator", [

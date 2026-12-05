@@ -1,6 +1,6 @@
 # 0002: Vehicle and Loader screens
 
-Status: live-checked (revision 3, mod 0.25.0, 2026-12-05; revision 2, 2026-10-27; revision 1, mod 0.8.6, 2026-10-26)
+Status: live-checked (revision 3, mod 0.25.0, 2026-12-05, its fixes built, their live check open; revision 2, 2026-10-27; revision 1, mod 0.8.6, 2026-10-26)
 Mod: 0.25.0 (revision 3; revisions 1 and 2: 0.8.6) · Started: 2026-10-25 · Design: [THEMES.md, Vehicle screen](../docs/THEMES.md#the-vehicle-tab)
 (revised by this spec),
 canvas [FS25 Companion: Vehicle screen](https://claude.ai/artifact/UCGXbQrd4gTozRk67NcnWw);
@@ -65,8 +65,9 @@ the session strip, full width. The column stays as it is.
 
 **Behaviour.**
 - **On the loader:**
-  - a tall gauge: a bucket's level with its %; a bigbag's level,
-    "1 bigbag · 62 % left"; a pallet's badge, "1 pallet". Its text takes
+  - a tall gauge: a bucket's level with its %; the bigbags' level, all
+    of them together, "1 bigbag · 62 % left" ("2 bigbags · 66 % left"
+    for 1,323 of 2,000 L); a pallet's badge, "1 pallet". Its text takes
     the fill's ink once the level reaches it;
   - what's on it, big ("Potatoes", "Seeds bigbag"), with its litres and
     tonnes ("2,498 L · 1.7 t"; a bag "620 of 1,000 L · 0.5 t");
@@ -112,8 +113,9 @@ the session strip, full width. The column stays as it is.
       "bags" for a bigbag, "pallets" for a pallet, singular for one;
     - under it, "The last one takes about 1.1 t" ("This one takes
       about …" when one is left), in the load's own tonnes (a pallet of
-      lime weighs as lime). With a part-empty bag on the hook: "This
-      bag, then full bags; the last takes about 280 L";
+      lime weighs as lime); under 0.1 t, in litres ("This one takes
+      about 60 L"). With a part-empty bag on the hook: "This bag, then
+      full bags; the last takes about 280 L";
     - Full: the bar all green and the green "Full" chip in place of the
       count;
     - out of range: the card dimmed, "The last target, still live";
@@ -123,7 +125,9 @@ the session strip, full width. The column stays as it is.
     - **the target's tanks** (part 2), when it has more than one: each
       tank's meter with litres, the one you fill first. It reads
       "Filling now", the others "Takes fertilizer" (an empty one "Takes
-      another fill");
+      another fill"). The game sends an empty tank no fill type, so the
+      empty one you fill is named by what's on the loader ("Seeds ·
+      0 %");
     - **Load distribution** (part 3), when the target sends its fill
       surface;
     - none: the count takes the room.
@@ -161,7 +165,15 @@ the session strip, full width. The column stays as it is.
     - a load goes to a target only if that target's level rose by it
       (Vincent, 2026-12-05). A bucket tipped on the ground beside the
       trailer, or a load with no target, goes under "Elsewhere": one
-      group at the bottom of the list, with its rows.
+      group at the bottom of the list, with its rows;
+    - a load uses up only its own litres of the rise, so two bags
+      emptied together into one seeder are both booked to it;
+    - a bag poured into several targets has a row under each, with what
+      it poured into that one (677 L into a Versa, 200 L into a
+      Väderstad, 123 L into a Pöttinger); it's one bag in the totals.
+      A bag set down without pouring counts all it held, as a pallet;
+    - taking the tool off (Detach) with its bags or pallets on isn't a
+      load (the live check's fixes, 2026-12-05).
   - **Times:** the game's clock, as on the pill.
   - **Foot:** "Pace ≈ 20 loads an hour · 34 t/h", in game hours over the
     last 15 game minutes, from 3 loads. With a target: "Full at
@@ -194,7 +206,13 @@ the session strip, full width. The column stays as it is.
     at that moment, if its level rose by at least half the load since the
     load before. It's compared within 2 s of the dump, because the
     target's level arrives a message later. Otherwise the load is booked
-    to no target ("Elsewhere").
+    to no target ("Elsewhere"). A booked load moves the target's mark up
+    by its own litres only (never past the level). A bag keeps what it
+    poured by target, each part timed at its first litre, and at set down
+    becomes one load in the totals and one log row per target; each
+    target's level is kept from when it was last the target, so a row
+    for an earlier one is still compared. Carried loads gone in the same
+    message as a loader tool aren't counted.
   - `vehicleScreen.js`: `loadCard` becomes the load column with Detach;
     `targetCard` becomes the fill line, count and side panel; new
     `sessionStrip` and `sessionLog`.
@@ -575,6 +593,12 @@ Automated, revision 3 (written before the code):
   in the log, only with loads.
 - [x] `web/test.html` "loader: side panel": tanks with more than one unit;
   distribution with a surface (thirds, Low here); none otherwise.
+- [x] `web/test.html`, the live check's fixes: "loader: tally: taking the
+  tool off with its bags or pallets isn't a load"; "a bag poured into
+  several targets books each what it got"; "two bags emptying together
+  into one seeder are both booked to it"; "loader: side panel: an empty
+  tank that takes the load names it"; "loader: count: a last load under
+  0.1 t gives its litres"; "loader: the gauge with two bags reads both".
 - [x] `mod/tests/run.lua` (part 2): `target.tanks` lists the HUD's units
   with `accepts` on the one that takes the load; absent with one.
 - [x] `mod/tests/run.lua` (part 3): `target.surface` has 16 heights front
@@ -599,6 +623,19 @@ Fliegl, the Merlo with forks and the bigbag lifter, a seeder):
   bag; the seeder's tanks (part 2) show seeds and fertilizer.
 - [x] Load distribution (part 3): tip three buckets at the front, and the
   front reads high and "Low here" sits at the back, as you see it.
+
+Live check, the fixes found by revision 3's (web only; the Merlo with the
+bigbag lifter and the forks, the Versa, the Väderstad, the Pöttinger):
+- [ ] Detach the lifter with a bag on, and the forks with a pallet on:
+  the log gets no load.
+- [ ] One bag poured into the Versa, then the Väderstad, then the
+  Pöttinger, and set down: a row under each with what it got; the strip
+  counts one bag.
+- [ ] Two bags emptied together into the Pöttinger: both under it.
+- [ ] Over the Pöttinger with its seed tank empty: the tanks panel names
+  it by the bag's seeds, "Filling now"; with two bags on, the gauge reads
+  both ("2 bigbags · 66 % left" for 1,323 of 2,000 L).
+- [ ] A last load under 0.1 t reads in litres.
 
 Live check (mod 0.8.6; a tractor with a front loader, a bucket, pallet
 forks and a bigbag lifter; a trailer and a seeder nearby; the spike is
@@ -981,3 +1018,11 @@ Live check, revision 2 (no mod change: reload the dashboard):
   lapses after 4 s or when the log closes. Web only. 2 new checks in
   `web/test.html` (554, all green); seen in the browser pane at
   1158 × 676, day and night.
+- 2026-12-05: the live check's six fixes (from docs/NEXT.md), web only:
+  Detach with bags or pallets on is no load; a bag poured into several
+  targets books each what it got, and counts once; a booked load uses
+  only its own litres of the rise, so two bags emptied together are both
+  booked; an empty tank you fill is named by what's on the loader; a last
+  load under 0.1 t reads in litres; the gauge reads all the bags. 6 new
+  checks in `web/test.html` (560, all green), written first and seen
+  failing as the live check found. Their live check is open.
