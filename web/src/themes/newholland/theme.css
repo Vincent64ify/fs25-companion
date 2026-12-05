@@ -48,6 +48,14 @@
   --badge: linear-gradient(#FFD65C, #FFC72C);
   --badge-ink: #0A1A33;
   --ok-fill: linear-gradient(90deg, #23A262, #12804A);
+  /* the Loader's fill line and gauge (specs/0002 revision 3): the fill as a
+     solid mass, its ink and ticks; the load in hand a tint; the loads to
+     come ticked in the bar's own colour */
+  --ok-mass: linear-gradient(0deg, #12804A, #23A262);
+  --ok-mass-ink: #FFFFFF;
+  --ok-mass-tick: rgba(255, 255, 255, 0.6);
+  --ok-now: rgba(35, 162, 98, 0.24);
+  --todo-tick: #D2DCEC;
   --warn-fill: linear-gradient(90deg, #FFB648, #E58A00);
   --live: #4ADE80;
   /* lift only on what you can press, and on what floats over the map or the
@@ -162,6 +170,11 @@
   --badge: linear-gradient(#4B5A78, #3C4966);
   --badge-ink: #FFFFFF;
   --ok-fill: linear-gradient(90deg, #4FE09C, #2DB876);
+  --ok-mass: linear-gradient(0deg, #2DB876, #4FE09C);
+  --ok-mass-ink: #0A1A33;
+  --ok-mass-tick: rgba(10, 26, 51, 0.45);
+  --ok-now: rgba(79, 224, 156, 0.18);
+  --todo-tick: rgba(151, 163, 185, 0.45);
   --warn-fill: linear-gradient(90deg, #FFB648, #E58A00);
   --lift: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 14px rgba(0, 0, 0, 0.5);
   --on-lift: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 8px rgba(0, 0, 0, 0.4);
@@ -755,8 +768,10 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .widget-readout[data-level="alarm"] .icon { color: var(--alarm); }
 .widget-readout[data-level] .widget-meter > span { background: var(--warn-fill); }
 
-/* --- Vehicle screen (specs/0002): the band with the rig strip over the Load
-   and Target cards, then the control column (widgets/vehicleScreen.js) ------- */
+/* --- Loader screen (specs/0002 revision 3, A · Passes): the rig strip over
+   On the loader (250 wide) and the Target card, the session strip under both,
+   the session log a panel over the Target card and the strip's right; then
+   the control column (widgets/vehicleScreen.js) ----------------------------- */
 
 .screen[data-screen="vehicle"], .screen[data-screen="loader"] {
   display: grid;
@@ -767,15 +782,20 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 }
 .slot-group[data-group="vehicle"] {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 12px;
   min-width: 0;
   min-height: 0;
 }
 .slot:has(> .veh-rig) { grid-column: 1 / -1; }
-/* no Target (the Vehicle page, or Loader without a loader): Load takes the full width */
-.slot-group[data-group="vehicle"]:not(:has(.veh-target:not([hidden]))) .slot:has(> .veh-load) { grid-column: 1 / -1; }
+.slot-group[data-group="vehicle"] > .slot:has(> .veh-rig) { grid-row: 1; }
+.slot-group[data-group="vehicle"] > .slot:has(> .veh-load) { grid-column: 1; grid-row: 2; }
+.slot-group[data-group="vehicle"] > .slot:has(> .veh-target) { grid-column: 2; grid-row: 2; }
+.slot-group[data-group="vehicle"] > .slot:has(> .veh-session) { grid-column: 1 / -1; grid-row: 3; }
+.slot-group[data-group="vehicle"] > .slot:has(> .veh-log) { grid-column: 2; grid-row: 2 / 4; z-index: 3; }
+/* no Target (Loader picked without a loader): Load takes the full width */
+.slot-group[data-group="vehicle"]:not(:has(.veh-target:not([hidden]))) > .slot:has(> .veh-load) { grid-column: 1 / -1; }
 
 .slot { display: grid; min-width: 0; min-height: 0; }
 .slot:has(> [hidden]) { display: none; }
@@ -1945,8 +1965,6 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .veh-load-line b { overflow: hidden; font-size: 24px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .veh-load-line span { flex: none; font-size: 15px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .veh-load-empty b { color: var(--muted); }
-.veh-load-meter .fill-meter, .veh-target-meter .fill-meter { display: block; width: auto; height: 14px; border-radius: 999px; }
-.veh-load-meter .fill-meter > span, .veh-target-meter .fill-meter > span { border-radius: 999px; }
 /* without a loader: every tank, a meter each */
 .veh-load-tank { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 6px 12px;
   padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
@@ -1954,15 +1972,27 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .veh-load-tank .fill-meter { grid-column: 1 / -1; display: block; width: auto; height: 12px; border-radius: 999px; }
 .veh-load-tank .fill-max { grid-column: 1 / -1; justify-self: start; }
 .veh-load-none { margin: 0; font-size: 14px; color: var(--muted); }
-.veh-tally { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
-.veh-tally-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.veh-tally-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.veh-tally-total { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.veh-reset.control { flex: none; width: 80px; height: 56px; }
-.veh-tally-types { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 14px; font-variant-numeric: tabular-nums; }
+/* On the loader (revision 3): a tall gauge, what's on it, the tool's row with Detach */
+.veh-load[data-mode="loader"] { gap: 8px; padding: 14px; }
+.veh-load[data-mode="loader"] .veh-load-line { flex-direction: column; align-items: stretch; gap: 0; }
+.veh-load[data-mode="loader"] .veh-load-line b { font-size: 26px; line-height: 1.15; }
+.veh-load[data-mode="loader"] .veh-load-line span { font-size: 14px; }
+.veh-gauge { position: relative; flex: 1 1 auto; min-height: 60px; overflow: hidden; border-radius: 14px; background: var(--line); }
+.veh-gauge > i { position: absolute; right: 0; bottom: 0; left: 0; background: var(--ok-mass); transition: height var(--t-base) var(--ease); }
+.veh-gauge-text { position: absolute; top: 10px; left: 12px; right: 12px; font-size: 15px; font-weight: 700; }
+.veh-gauge[data-kind="badge"] { display: grid; place-items: center; align-content: center; gap: 6px; }
+.veh-gauge[data-kind="badge"] .veh-gauge-text { position: static; text-align: center; }
+.veh-gauge-badge.readout-badge { width: 56px; height: 56px; border-radius: 14px; box-shadow: none; }
+.veh-gauge-badge .icon { width: 30px; height: 30px; }
+.veh-load-toolrow { display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.veh-load-toolname { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.veh-load-toolrow .veh-load-tool { font-size: 14px; font-weight: 700; line-height: 1.2; color: var(--text); white-space: normal; }
+.veh-load-kind { font-size: 12px; color: var(--muted); }
+.veh-load-toolrow .control { flex: none; width: 72px; height: 64px; font-size: 12px; }
 
 /* the target: dimmed out of range */
-.veh-target-body { display: flex; flex-direction: column; gap: 10px; }
+.veh-target { padding: 14px 16px; }
+.veh-target-body { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; }
 .veh-target[data-state="stale"] .veh-target-body { opacity: 0.55; }
 .veh-target-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .veh-target-badge.readout-badge { width: 40px; height: 40px; border-radius: 11px; box-shadow: none; background: var(--badge-off); color: var(--badge-off-ink); }
@@ -1970,23 +2000,134 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .veh-target-text { display: flex; flex-direction: column; min-width: 0; }
 .veh-target-name { overflow: hidden; font-size: 17px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .veh-target-sub { font-size: 13px; color: var(--muted); }
-.veh-target-more { font-size: 24px; font-weight: 700; color: var(--accent); }
+.veh-target-first {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--chip-on-bg);
+  color: var(--chip-on-text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.veh-target-first .icon { width: 16px; height: 16px; }
 .veh-target-full {
   display: inline-flex;
+  align-self: flex-start;
   align-items: center;
-  height: 28px;
-  padding: 0 12px;
+  height: 40px;
+  padding: 0 18px;
   border-radius: 999px;
   background: var(--ok-bg);
   color: var(--ok);
-  font-size: 13px;
+  font-size: 22px;
   font-weight: 700;
 }
-.veh-target-fill, .veh-target-weight { display: flex; flex-direction: column; gap: 6px; }
+.veh-target-weight { display: flex; flex-direction: column; gap: 4px; }
 .veh-target-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px; }
 .veh-target-row span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .veh-target-weight .widget-meter { display: block; width: auto; height: 8px; border-radius: 4px; }
-.veh-target-none { margin: 0; font-size: 15px; color: var(--muted); }
+.veh-target-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  text-align: center; color: var(--muted); font-size: 14px; }
+.veh-target-none { margin: 0; font-size: 17px; font-weight: 700; color: var(--text); }
+
+/* the fill line (revision 3): Empty on the left, Full on the right, every
+   part full height, no borders */
+.veh-fl-block { display: flex; flex-direction: column; gap: 6px; }
+.veh-fl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+.veh-fl-amount { overflow: hidden; font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.veh-fl { position: relative; height: 104px; overflow: hidden; border-radius: 14px; background: var(--line); }
+.veh-fl > * { position: absolute; top: 0; bottom: 0; }
+.veh-fl-fill { left: 0; z-index: 1; display: flex; align-items: center; padding-left: 16px; overflow: visible;
+  background: var(--ok-mass); color: var(--ok-mass-ink); white-space: nowrap; }
+.veh-fl-fill b { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.veh-fl-fill[data-out="true"] { color: var(--text); padding-left: 0; }
+.veh-fl-fill[data-out="true"] b { position: absolute; left: calc(100% + 10px); }
+.veh-fl-tick { top: auto; z-index: 2; height: 22px; border-left: 2px solid var(--ok-mass-tick); }
+.veh-fl-now, .veh-fl-cell { display: grid; place-items: center; overflow: hidden; font-size: 18px; font-weight: 700; }
+.veh-fl-now { background: var(--ok-now); color: var(--ok); }
+.veh-fl-cell { color: var(--muted); }
+.veh-fl-cell::before { content: ""; position: absolute; bottom: 0; left: 0; height: 22px; border-left: 2px solid var(--todo-tick); }
+.veh-fl-stop { right: 0; border-left: 3px solid var(--text);
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--border) 6px 8px); }
+.veh-fl-scale { position: relative; display: flex; justify-content: space-between; height: 18px; font-size: 12px;
+  font-weight: 600; color: var(--muted); }
+.veh-fl-limit { position: absolute; top: 0; padding-right: 6px; color: var(--text); white-space: nowrap; }
+
+/* under the line: the count (or Full) with the weight, and the side panel */
+.veh-target-lower { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; gap: 14px; min-height: 0; }
+.veh-target-lower[data-side="true"] { grid-template-columns: minmax(0, 1fr) 310px; }
+.veh-target-main { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-width: 0; }
+.veh-count { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.veh-count-n { font-size: 80px; font-weight: 700; line-height: 0.9; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.veh-count-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.veh-count-word { font-size: 24px; font-weight: 700; }
+.veh-count-sub { font-size: 14px; color: var(--muted); }
+.veh-side { position: relative; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 10px 12px;
+  overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--card-solid); }
+.veh-tank { display: flex; flex-direction: column; gap: 4px; }
+.veh-tank .fill-meter { display: block; width: auto; height: 10px; border-radius: 999px; }
+.veh-tank .fill-meter > span { border-radius: 999px; }
+.veh-tank-note { font-size: 13px; color: var(--muted); }
+.veh-tank[data-now="true"] .veh-tank-note { font-weight: 600; color: var(--ok); }
+.veh-dist { flex: 1; width: 100%; min-height: 0; }
+.veh-dist-box { fill: none; stroke: var(--text); stroke-width: 3; stroke-linejoin: round; }
+.veh-dist-col { fill: #12804A; }
+:root[data-palette="night"] .veh-dist-col { fill: #2DB876; }
+.veh-dist-mark { stroke: var(--muted); stroke-width: 1.5; }
+.veh-dist-arrow { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.veh-dist-low { font-size: 12px; font-weight: 700; fill: var(--text); }
+.veh-dist-third { font-size: 13px; fill: var(--text); }
+.veh-dist-pct { font-weight: 700; }
+.veh-dist-name { fill: var(--muted); }
+
+/* the session strip: the tally, under both cards, and Log */
+.veh-session { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 8px 8px 8px 16px;
+  border: 1px solid var(--border); border-radius: 20px; background: var(--card); }
+.veh-session[hidden] { display: none; }
+.veh-session-total { flex: none; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.veh-session-types { display: flex; flex: 1; gap: 16px; min-width: 0; margin: 0; padding: 0; overflow: hidden; list-style: none;
+  font-size: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.veh-log-btn.control, .veh-reset.control, .veh-log-close.control { flex: none; flex-direction: row; gap: 6px; height: 48px;
+  padding: 0 14px; border-radius: 14px; }
+.veh-log-close.control { width: 48px; padding: 0; }
+
+/* the session log: a panel that slides in over the Target card */
+.veh-log { display: flex; flex-direction: column; min-height: 0; padding: 12px 6px 6px; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--card-solid); box-shadow: var(--panel-shadow);
+  animation: veh-log-in var(--t-slow) var(--ease); }
+.veh-log[hidden] { display: none; }
+@keyframes veh-log-in { from { transform: translateX(24px); opacity: 0; } }
+.veh-log [hidden] { display: none !important; }
+.veh-log-top { display: flex; align-items: center; gap: 12px; padding: 0 8px 8px; }
+.veh-log-total { flex: 1; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.veh-log-types { margin: 0; padding: 0 8px 6px; font-size: 14px; color: var(--muted); }
+.veh-log-list { flex: 1; min-height: 0; overflow-y: auto; }
+.veh-log-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 64px 82px 60px; align-items: center; gap: 0 10px;
+  min-height: 38px; padding: 0 10px; border-bottom: 1px solid var(--line); font-size: 14px; font-variant-numeric: tabular-nums; }
+.veh-log-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veh-log-time, .veh-log-n { color: var(--muted); }
+.veh-log-num { text-align: right; }
+.veh-log-now { grid-template-columns: 56px minmax(0, 1fr) 82px 60px; min-height: 48px; border: 0; border-radius: 12px;
+  background: var(--sel-tint); color: var(--sel-ink); font-weight: 600; box-shadow: inset 0 0 0 2px var(--select); }
+.veh-log-head { display: flex; align-items: center; gap: 10px; padding: 10px 10px 6px; font-size: 14px; }
+.veh-log-head > span { color: var(--muted); white-space: nowrap; }
+.veh-log-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veh-log-tail { margin-left: auto; }
+.veh-log-state[data-state="full"] { padding: 2px 10px; border-radius: 999px; background: var(--ok-bg); color: var(--ok);
+  font-weight: 700; }
+.veh-log-group:not(:has(.veh-log-row)) .veh-log-head { border-bottom: 1px solid var(--line); }
+.veh-log-empty { display: flex; flex-direction: column; gap: 4px; margin: 8px; padding: 16px; text-align: center;
+  font-size: 14px; color: var(--muted); }
+.veh-log-none { font-size: 16px; color: var(--text); }
+.veh-log-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 4px;
+  border-top: 1px solid var(--line); font-size: 15px; }
+.veh-log-pace .veh-card-label { margin-right: 4px; }
 
 /* the Vehicle and Loader pages' readout (specs/0013): temperature goes
    first when space runs out */
@@ -2055,8 +2196,15 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
     align-content: start;
     overflow-y: auto;
   }
-  /* one column: the strip (a scrolling row), Load, Target under it */
+  /* one column: the strip (a scrolling row), On the loader, Target (its
+     side panel under the count), the session strip; the log a sheet */
   .slot-group[data-group="vehicle"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .slot-group[data-group="vehicle"] > .slot { grid-column: 1 !important; grid-row: auto !important; }
+  .veh-gauge { flex: none; height: 120px; }
+  .veh-target-lower[data-side="true"] { grid-template-columns: minmax(0, 1fr); }
+  .veh-side { min-height: 170px; }
+  .veh-dist { flex: none; height: 150px; }
+  .veh-log { position: fixed; inset: 0; z-index: 30; border-radius: 0; }
   .veh-strip .rig-tile { flex: 0 0 190px; }
   .veh-card { overflow: visible; }
   /* the screen scrolls, so its rows keep their content's height */

@@ -266,23 +266,34 @@ A card per tool on the Vehicle page
 
 #### Loader page
 
-For yard work with a loader, after the canvas
-[FS25 Companion: Vehicle screen](https://claude.ai/artifact/UCGXbQrd4gTozRk67NcnWw).
-Behaviour, data and checks: [specs/0002](../specs/0002-vehicle-screen.md).
+For yard work with a loader: direction A · Passes on the board
+[Loader: four directions](https://claude.ai/artifact/V8wFr9H8EvYr1wTbpsaJEK),
+in New Holland style (only the layout changed). Behaviour, data and
+checks: [specs/0002](../specs/0002-vehicle-screen.md) (revision 3).
 
-- **Layout:** the rig strip over the Load card and the Target card, side
-  by side; Load takes the full width when no Target shows. The column and
-  the bottom bar are the Vehicle page's.
+- **Layout:** the rig strip on top; under it the load column (250 wide)
+  beside the Target card; under both, the session strip, full width. The
+  session log slides in from the right over the Target card. The column
+  and the bottom bar are the Vehicle page's.
 - **Rig strip:** the rig's tiles in driving order, joined by links: a line
   with a chip naming the coupling, solid while the tool is lowered, dashed
   while raised.
-- **Cards:** Load: the load in 24 px type with its litres and tonnes, a
-  big meter for a bucket, then This session with Reset (a column-style
-  button). Target: badge, name, category and distance, "≈ n more loads"
-  in the accent colour, the unit's meter and the weight meter; dimmed out
-  of range; a green Full chip.
-- **Compact:** one column, the strip scrolls sideways, Target under Load,
-  the column docked under them.
+- **Load column:** a tall gauge (a bucket's level, a bag's, a pallet's
+  badge), the load in big type with its litres and tonnes, then the tool's
+  row with Detach.
+- **Target card:** the head (badge, name, category, distance); the fill
+  line, a bar 104 px tall where every part is full height with no
+  borders: the fill solid in `--ok-fill` with its %, Now in a light green
+  tint, the loads to come numbered on the bar's background, the hatched
+  room past a heavy weight stop line; the big count; a 310 wide side
+  panel (a seeder's tanks, or the load distribution's columns and
+  thirds); dimmed out of range; a green Full chip.
+- **Session strip and log:** the strip's total, one entry per fill type
+  and Log; the log's groups per target (open, or closed to one line),
+  Reset in its head, the pace at its foot.
+- **Compact:** one column, the strip scrolls sideways, Target under the
+  load column (its side panel under the count), the column docked under
+  them; the log is a full-height sheet.
 
 #### Harvester page
 
@@ -787,6 +798,19 @@ yellow ([specs/0013](../specs/0013-vehicle-screen-calm.md)).
   and a mod may have none, so the card must work without it. Like the
   overview, a picture would come from the user's own install and never be
   committed.
+- **Fill-type icons** (Vincent, 2026-12-05, from the Loader redesign):
+  an icon for what's on the loader, like the game's crop, animal and
+  product icons (potatoes, fertilizer, pig food), with a small corner
+  mark for a bigbag or a pallet. The game's own icons can't be used:
+  `maps_fillTypes.xml` points them into `dataS.gar`, which is encrypted
+  and stays closed, and the website's copies are GIANTS artwork.
+  Stock icon stores don't fit a GPLv3 repo: their licences forbid
+  sharing the raw files. So it's a set of our own: commissioned (about
+  $35–50 an icon, with the copyright or a GPLv3 licence in the contract)
+  or drawn by us. The first sample, 12 flat two-tone icons on a 48 grid
+  plus the bigbag and pallet marks:
+  [Fill-type icons: sample](https://claude.ai/artifact/NwkUxrQV19cbGauJiw81jG).
+  The heaps (lime, manure, silage) still differ by colour alone.
 - **Layout editing.**
 - **More brands:** Fendt FendtONE, John Deere G5, Massey Ferguson
   Datatronic, Case IH AFS Pro, CLAAS CEMIS. Each is a theme folder plus a

@@ -21,11 +21,17 @@ Companion.VehicleParts = Parts
 
 -- a target is this close to the loader's tool, metres
 local TARGET_RANGE = 15
+-- the target's fill surface (specs/0002 revision 3, part 3): this many
+-- heights, read at most this often (ms of game time)
+local SURFACE_POINTS = 16
+local SURFACE_EVERY_MS = 2000
 
 -- the last fill type carried (kept while the loader is empty) and the last
 -- target picked (kept, stale, out of range). Cleared per map by reset().
 local lastFillType = nil
 local lastTarget = nil
+-- the last fill surface read, {object, at, surface}
+local lastSurface = nil
 
 local function isPalletOrBag(object)
     return object.isPallet == true or object.spec_bigBag ~= nil
@@ -166,10 +172,45 @@ local function targetMass(object)
     }
 end
 
+-- the target's fill surface along it, read at most every 2 s; nil
+-- without a fill volume or when the engine's call fails (Api.fillSurface)
+local function surfaceOf(object)
+    local now = type(g_time) == "number" and g_time or nil
+    if lastSurface ~= nil and lastSurface.object == object and now ~= nil and lastSurface.at ~= nil
+        and now - lastSurface.at < SURFACE_EVERY_MS then
+        return lastSurface.surface
+    end
+    local heights, length = Api.fillSurface(object, SURFACE_POINTS)
+    local surface = nil
+    if heights ~= nil then
+        surface = { heights = {}, length = Geo.round(length, 2) }
+        for i, h in ipairs(heights) do
+            surface.heights[i] = Geo.round(h, 2)
+        end
+    end
+    lastSurface = { object = object, at = now, surface = surface }
+    return surface
+end
+
 local function targetEntry(object, distance, unit, fillType, farmId, stale)
     local info = Parts.storeInfo(object)
     local fill = nil
-    for _, f in ipairs(Parts.fillLevels(object) or {}) do
+    local levels = Parts.fillLevels(object) or {}
+    -- every unit the HUD shows, the one that takes the load marked
+    -- (specs/0002 revision 3, part 2): a seeder's seeds and fertilizer
+    local tanks = nil
+    if #levels > 1 then
+        tanks = {}
+        for i, f in ipairs(levels) do
+            local copy = {}
+            for k, val in pairs(f) do
+                copy[k] = val
+            end
+            copy.accepts = f.unit == unit or nil
+            tanks[i] = copy
+        end
+    end
+    for _, f in ipairs(levels) do
         if f.unit == unit then
             fill = f
         end
@@ -191,6 +232,8 @@ local function targetEntry(object, distance, unit, fillType, farmId, stale)
         fillType = name and name:lower() or nil,
         fills = fill ~= nil and { fill } or nil,
         massLimit = targetMass(object),
+        tanks = tanks,
+        surface = surfaceOf(object),
         stale = stale or nil,
     }
 end
@@ -276,6 +319,7 @@ end
 function Parts.resetLoader()
     lastFillType = nil
     lastTarget = nil
+    lastSurface = nil
 end
 
 Parts.loaderDetail = loaderDetail

@@ -223,6 +223,10 @@ const PATHS = {
   widthRightOut: mirror(WIDTH_OUT),
   // back to zero: a counter's reset
   reset: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 3.5v3.7h3.7"/><path d="M12 8.5V12l2.5 2"/>',
+  // the Loader page's session log (specs/0002 revision 3): a list, and the panel's close
+  log: '<path d="M9.5 6.5H20M9.5 12H20M9.5 17.5H20"/><circle cx="5" cy="6.5" r="1.4" fill="currentColor"/>' +
+    '<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="17.5" r="1.4" fill="currentColor"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 
 /** The icons by group, in the order the contact sheet shows them. */
@@ -239,7 +243,8 @@ export const ICON_GROUPS = {
              "cruiseDown", "cruiseUp", "pto", "hitchUp", "hitchDown", "fold", "hitch", "implementOn",
              "aiWorker", "steering", "engineOn", "toolPrev", "toolNext"],
   "Implement screen": ["lowerAll", "pipe", "unload", "cover", "straw", "lock", "workWidth", "area"],
-  "Vehicle page": ["tipSide", "rotate", "reset", "widthLeftIn", "widthLeftOut", "widthRightIn", "widthRightOut"],
+  "Vehicle page": ["tipSide", "rotate", "reset", "widthLeftIn", "widthLeftOut", "widthRightIn", "widthRightOut",
+                   "log", "close"],
 };
 
 /** @param {string} name */

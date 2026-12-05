@@ -5,7 +5,7 @@ import * as vehicle from "./vehicle.js";
 import * as farm from "./farm.js";
 import { implementsWidget } from "./implements.js";
 import { alerts, connection, protocolError } from "./status.js";
-import { loadCard, rigStrip, targetCard } from "./vehicleScreen.js";
+import { loadCard, rigStrip, sessionLog, sessionStrip, targetCard } from "./vehicleScreen.js";
 import { toolCards, toolsAll, toolsAlso } from "./vehicleTools.js";
 import { fieldPanel } from "./fieldPanel.js";
 import { combineCard, harvestBand, headerCard } from "./harvesterScreen.js";
@@ -27,6 +27,8 @@ export const WIDGETS = {
   rigStrip,
   loadCard,
   targetCard,
+  sessionStrip,
+  sessionLog,
   toolsAll,
   toolCards,
   toolsAlso,

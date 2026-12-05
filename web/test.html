@@ -1756,10 +1756,11 @@ check("vehicle screen: load card: bucket, pallet, bigbag, several, Empty; Loads 
   loadWith(forksVehicle([seedBag]), undefined).slice(2), loadWith(forksVehicle([seedPallet, seedBag]), undefined).slice(2),
   loadWith(loaderVehicle({ bucket: 0 }), loaderCab()).slice(2), loadWith(forksVehicle(undefined), undefined).slice(2),
   loadWith(seedVehicle(), seedCab()), q(loadEl, ".veh-rig-mass")],
-  [["On the loader", "Albutt Bucket · Bucket", [`Potatoes|${(1640).toLocaleString()} L · 1.1 t`]],
-    ["On the loader", "Pallet Fork · Forks", ["Seeds pallet|800 L · 0.4 t"]],
-    [[`Seeds bigbag|${(1000).toLocaleString()} L · 0.5 t`]],
-    [["Seeds pallet|800 L · 0.4 t", `Seeds bigbag|${(1000).toLocaleString()} L · 0.5 t`]],
+  [["On the loader", "Albutt Bucket", [`Potatoes|${(1640).toLocaleString()} L · 1.1 t`]],
+    ["On the loader", "Pallet Fork", ["Seeds pallet|800 L · 0.4 t"]],
+    // a bag says what's left of it (specs/0002 revision 3)
+    [[`Seeds bigbag|${(1000).toLocaleString()} of ${(1000).toLocaleString()} L · 0.5 t`]],
+    [["Seeds pallet|800 L · 0.4 t", `Seeds bigbag|${(1000).toLocaleString()} of ${(1000).toLocaleString()} L · 0.5 t`]],
     [["Empty|"]], [["Nothing mounted|"]],
     ["Loads", "", [`Seeds · 58%|${(2900).toLocaleString()} / ${(5000).toLocaleString()} L`,
       `Fertilizer · 31%|930 / ${(3000).toLocaleString()} L`]], "Rig 14.6 t"]);
@@ -1783,12 +1784,16 @@ check("vehicle screen: tally: a dump counts once, a pallet leaving counts, mass 
   tallyShow(tallied), lastLoad],
   [[1, "1.10", ["Potatoes:1:1.10"]], [3, "2.70", ["Potatoes:2:2.30", "Seeds:1:0.40"]],
     { fillType: "seeds", litres: 800 }]);
-const tallyEl = vsc.loadCard(tallyS, { tally: tl });
+// revision 3: the tally is the session strip's, under the cards; Reset is the log's
+const tallyEl = vsc.sessionStrip(tallyS, { tally: tl });
+const tallyLog = vsc.sessionLog(tallyS, { tally: tl });
 tallyAt(loaderVehicle({ bucket: 0 }));
-const tallyShown = [q(tallyEl, ".veh-tally-total"), [...tallyEl.querySelectorAll(".veh-tally-type")].map((e) => e.textContent)];
-tallyEl.querySelector(".veh-reset").click();
-check("vehicle screen: tally: shown on the card, Reset clears it", [tallyShown, q(tallyEl, ".veh-tally-total"), tl.get().loads],
-  [["3 loads · 2.7 t", ["Potatoes · 2 loads · 2.3 t", "Seeds · 1 load · 0.4 t"]], "0 loads", 0]);
+const tallyShown = [q(tallyEl, ".veh-session-total"), [...tallyEl.querySelectorAll(".veh-session-type")].map((e) => e.textContent),
+  !!tallyEl.querySelector(".veh-reset")];
+tallyLog.querySelector(".veh-reset").click();
+check("vehicle screen: tally: shown on the session strip, the log's Reset clears it", [tallyShown,
+  q(tallyEl, ".veh-session-total"), tl.get().loads, tl.log().length],
+  [["3 loads · 2.7 t", ["Potatoes · 2 loads · 2.3 t", "Seeds · 1 load · 0.4 t"], false], "No loads yet", 0, 0]);
 
 // a bigbag on a lifter: carried and in the rig (spike, 2026-10-26); never
 // the tool, its emptying no dump, set down it counts what it held
@@ -1810,7 +1815,7 @@ const bagEmptied = bagTally.get().loads;
 bagAt(0, false);
 check("vehicle screen: a bag on a lifter: the lifter is the tool, emptying isn't a dump, set down counts its most",
   [bagTool, bagEmptied, tallyShow(bagTally.get()), bagTally.lastLoad()],
-  [[16, "Quicke BIG BAG LIFTER · Implement"], 0, [1, "0.50", ["Seeds:1:0.50"]], { fillType: "seeds", litres: 1000 }]);
+  [[16, "Quicke BIG BAG LIFTER"], 0, [1, "0.50", ["Seeds:1:0.50"]], { fillType: "seeds", litres: 1000 }]);
 
 // the target: the nearest vehicle that takes what you carry
 const trailerTarget = (extra = {}) => ({ id: 10, name: "Krampe Bandit 750", category: "trailers", categoryTitle: "Trailers",
@@ -1834,7 +1839,8 @@ const targetS = createStore();
 const targetEl = vsc.targetCard(targetS, { tally: vsc.createTally(targetS) });
 targetS.set("cab", loaderCab());
 targetS.set("vehicles", { controlledId: 1, vehicles: [loaderVehicle({ target: trailerTarget() })] });
-const targetLive = [targetEl.hidden, q(targetEl, ".veh-target-name"), q(targetEl, ".veh-target-more"),
+const countText = (el) => `${q(el, ".veh-count-n")} ${q(el, ".veh-count-word")}`;
+const targetLive = [targetEl.hidden, q(targetEl, ".veh-target-name"), countText(targetEl),
   targetEl.querySelector(".veh-target-full").hidden, targetEl.dataset.state];
 targetS.set("vehicles", { controlledId: 1, vehicles: [loaderVehicle({ target: trailerTarget({ stale: true }) })] });
 const targetStale = targetEl.dataset.state;
@@ -1843,8 +1849,192 @@ const targetNone = [targetEl.dataset.state, q(targetEl, ".veh-target-none")];
 targetS.set("cab", seedCab());
 targetS.set("vehicles", { controlledId: 1, vehicles: [seedVehicle()] });
 check("vehicle screen: target card: live, stale, none yet; hidden without a loader", [targetLive, targetStale, targetNone,
-  targetEl.hidden], [[false, "Krampe Bandit 750", "≈ 5 more loads", true, "live"], "stale",
+  targetEl.hidden], [[false, "Krampe Bandit 750", "5 more loads", true, "live"], "stale",
   ["none", "Come near something to fill"], true]);
+
+// --- the Loader page, revision 3 (specs/0002: A · Passes) -----------------------
+
+// the fill line: every part a child of .veh-fl, "kind:left+width:text" in %
+const fl = (el) => [...el.querySelectorAll(".veh-fl > *")].map((c) => `${c.className.replace("veh-fl-", "")}:`
+  + `${parseFloat(c.style.left || "0").toFixed(1)}+${parseFloat(c.style.width || "0").toFixed(1)}:${c.textContent}`);
+const joinKids = (el) => (el ? [...el.children].filter((c) => !c.hidden).map((c) => c.textContent).join(" · ") : undefined);
+const emptyTrailer = (level) => trailerTarget({ fills: [{ ...trailerTarget().fills[0], level, free: 22000 - level }] });
+const limitedTrailer = () => trailerTarget({ massLimit: { max: 15, mass: 13.8, reached: false },
+  fills: [{ ...trailerTarget().fills[0], limit: 15991 }] });
+const seederTarget = (level, extra = {}) => ({ id: 14, name: "Väderstad Spirit 600C", category: "seeders", categoryTitle: "Seeders",
+  distance: 7, fillType: "seeds", fills: [{ unit: 2, level, capacity: 5000, fillType: "seeds", fillTitle: "Seeds",
+    massPerLiter: 0.0005, free: 5000 - level }], ...extra });
+const flS = createStore();
+const flCard = vsc.targetCard(flS, { tally: vsc.createTally(flS) });
+const flAt = (v) => { flS.set("cab", loaderCab()); flS.set("vehicles", { controlledId: 1, vehicles: [v] }); return fl(flCard); };
+const flBucket = [flAt(loaderVehicle({ target: trailerTarget() })), q(flCard, ".veh-fl-word"), q(flCard, ".veh-fl-amount"),
+  flCard.querySelector(".veh-fl-limit").hidden, flCard.querySelector(".veh-target-first").hidden];
+const flLimited = [flAt(loaderVehicle({ target: limitedTrailer() })), q(flCard, ".veh-fl-limit"),
+  flCard.querySelector(".veh-fl-limit").hidden, q(flCard, ".veh-target-first"), flCard.querySelector(".veh-target-first").hidden];
+// the bucket emptied: the last load's size, labelled Next
+const flNext = flAt(loaderVehicle({ bucket: 0, target: trailerTarget() }));
+const flFull = [flAt(loaderVehicle({ target: trailerTarget({ fills: [{ ...trailerTarget().fills[0], level: 22000, free: 0 }] }) })),
+  flCard.querySelector(".veh-target-full").hidden, flCard.querySelector(".veh-count").hidden];
+check("loader: fill line: the fill, Now, the loads to come, the weight limit's stop, Next, Full", [flBucket, flLimited, flNext, flFull],
+  [[["fill:0.0+64.5:65 %", "now:64.5+7.5:Now", "cell:72.0+7.5:2", "cell:79.5+7.5:3", "cell:86.9+7.5:4", "cell:94.4+5.6:5"],
+    "In this trailer", `Potatoes · ${(14200).toLocaleString()} / ${(22000).toLocaleString()} L`, true, true],
+  [["fill:0.0+64.5:65 %", "now:64.5+7.5:Now", "cell:72.0+0.7:", "stop:72.7+27.3:"], "Weight limit · 15.0 t ▲", false,
+    "Weight limit first", false],
+  ["fill:0.0+64.5:65 %", "now:64.5+7.5:Next", "cell:72.0+7.5:2", "cell:79.5+7.5:3", "cell:86.9+7.5:4", "cell:94.4+5.6:5"],
+  [["fill:0.0+100.0:100 %"], false, true]]);
+
+// ticks: one between the loads in it, while this session's loads add up to its level
+const tickStore = () => {
+  const s = createStore();
+  const card = vsc.targetCard(s, { tally: vsc.createTally(s) });
+  return { card, at: (v) => { s.set("cab", undefined); s.set("vehicles", { controlledId: 1, vehicles: [v] }); },
+    ticks: () => [...card.querySelectorAll(".veh-fl-tick")].map((e) => parseFloat(e.style.left).toFixed(1)) };
+};
+const tk = tickStore();
+const tkAt = (bucket, level) => tk.at(loaderVehicle({ bucket, target: emptyTrailer(level) }));
+tkAt(1640, 0); tkAt(0, 1640); tkAt(1640, 1640); tkAt(0, 3280); tkAt(1640, 3280);
+const twoIn = tk.ticks();
+tkAt(1640, 3300);
+const fewMore = tk.ticks();
+tkAt(0, 4920); tkAt(1640, 4920);
+const threeIn = tk.ticks();
+const heldBefore = tickStore();
+for (const [bucket, level] of [[1640, 14200], [0, 15840], [1640, 15840]]) heldBefore.at(loaderVehicle({ bucket, target: emptyTrailer(level) }));
+const sown = tickStore();
+for (const [bag, level, on] of [[1000, 0, true], [0, 1000, true], [0, 1000, false], [1000, 1000, true]]) {
+  sown.at({ ...lifterVehicle(bag, on), target: seederTarget(level) });
+}
+check("loader: ticks: while the session's loads add up to the level; none for a target that held some, nor a seeder",
+  [twoIn, fewMore, threeIn, heldBefore.ticks(), sown.ticks()], [["7.5"], ["7.5"], ["7.5", "14.9"], [], []]);
+
+// the count: the word follows the load; the last one's size; dimmed out of range; the weight only under the limit
+const cS = createStore();
+const cCard = vsc.targetCard(cS, { tally: vsc.createTally(cS) });
+const cAt = (v) => { cS.set("cab", undefined); cS.set("vehicles", { controlledId: 1, vehicles: [v] });
+  return [countText(cCard), q(cCard, ".veh-count-sub")]; };
+const freeTrailer = (free) => trailerTarget({ fills: [{ ...trailerTarget().fills[0], level: 22000 - free, free }] });
+const counts = [cAt(loaderVehicle({ target: trailerTarget() })), cAt(loaderVehicle({ target: freeTrailer(1000) })),
+  cAt({ ...lifterVehicle(620), target: trailerTarget({ fillType: "seeds" }) }),
+  cAt({ ...forksVehicle([seedPallet]), target: trailerTarget({ fillType: "seeds" }) }),
+  cAt({ ...forksVehicle([seedPallet]), target: freeTrailer(400) })];
+const unlimitedWeight = cCard.querySelector(".veh-target-weight").hidden;
+cAt(loaderVehicle({ target: limitedTrailer() }));
+const limitedWeight = [cCard.querySelector(".veh-target-weight").hidden, joinKids(cCard.querySelector(".veh-target-weight .veh-target-row"))];
+cAt(loaderVehicle({ target: trailerTarget({ stale: true, distance: 85.4 }) }));
+check("loader: count: loads, bags, pallets, one; the last one; dimmed out of range; the weight under the limit only", [counts,
+  unlimitedWeight, limitedWeight, cCard.dataset.state],
+  [[["5 more loads", "The last one takes about 0.8 t"], ["1 more load", "This one takes about 0.7 t"],
+    ["9 more bags", "This bag, then full bags; the last takes about 180 L"], ["10 more pallets", "The last one takes about 0.3 t"],
+    ["1 more pallet", "This one takes about 0.2 t"]],
+  true, [false, "Weight · 92 % · 13.8 / 15.0 t"], "stale"]);
+
+// Detach: the loader's tool, from the load column, always there
+const dS = createStore();
+const dSent = [];
+const dCard = vsc.loadCard(dS, { tally: vsc.createTally(dS),
+  send: (a, value) => { dSent.push([a, value]); return Promise.resolve({ ok: true }); } });
+const detachBtn = () => dCard.querySelector('.control[data-control="detach"]');
+const dAt = (v, cab) => { dS.set("cab", cab); dS.set("vehicles", { controlledId: 1, vehicles: [v] }); };
+dAt(loaderVehicle(), loaderCab());
+const dBucket = [detachBtn().hidden, detachBtn().dataset.state, q(dCard, ".veh-load-tool"), q(dCard, ".veh-load-kind")];
+tap(detachBtn());
+await new Promise((r) => setTimeout(r, 0));
+dAt(loaderVehicle(), { ...loaderCab(), rig: loaderCab().rig.map((e) => (e.id === 7 ? { ...e, canNow: { detach: false } } : e)) });
+const dFaded = detachBtn().dataset.state;
+dAt(lifterVehicle(600), undefined);
+const dLifter = [detachBtn().hidden, q(dCard, ".veh-load-tool")];
+tap(detachBtn());
+await new Promise((r) => setTimeout(r, 0));
+dAt({ id: 1, name: "MERLO EW25.5-90", typeName: "teleHandler", category: "FRONTLOADERVEHICLES", motorized: true, implements: [] },
+  undefined);
+check("loader: Detach: the tool's id (the bucket, the lifter, never the bag), faded when the game says no, none without a tool",
+  [dBucket, dFaded, dLifter, dSent, detachBtn().hidden],
+  [[false, "off", "Albutt Bucket", "Bucket · on the loader"], "unavailable", [false, "Quicke BIG BAG LIFTER"],
+    [["implement.detach", 7], ["implement.detach", 16]], true]);
+
+// the session log: grouped by target, newest first, with the game's time; a
+// load goes to the target only if its level rose by it
+const lgS = createStore();
+let lgNow = 0;
+const lgTally = vsc.createTally(lgS, { now: () => lgNow });
+const lgStrip = vsc.sessionStrip(lgS, { tally: lgTally });
+const lgLog = vsc.sessionLog(lgS, { tally: lgTally });
+const trailerB = (level) => ({ id: 11, name: "Fliegl ASW 271", category: "trailers", categoryTitle: "Trailers", distance: 5,
+  fillType: "potato", fills: [{ unit: 1, level, capacity: 22000, fillType: "potato", fillTitle: "Potatoes",
+    massPerLiter: 0.00067, free: 22000 - level }] });
+const lgAt = (minutes, bucket, target, ms = 500) => { lgNow += ms; lgS.set("env", { day: 3, dayTimeMinutes: minutes });
+  lgS.set("cab", loaderCab()); lgS.set("vehicles", { controlledId: 1, vehicles: [loaderVehicle({ bucket, target })] }); };
+const logShow = () => [q(lgLog, ".veh-log-total"), [...lgLog.querySelectorAll(".veh-log-group")].map((g) =>
+  [joinKids(g.querySelector(".veh-log-head")), [...g.querySelectorAll(".veh-log-row")].map((r) => [...r.children].map((c) => c.textContent).join("|"))]),
+  q(lgLog, ".veh-log-pace"), q(lgLog, ".veh-log-fullat")];
+const logBtn = lgStrip.querySelector(".veh-log-btn");
+const lgEmpty = [lgLog.hidden, q(lgStrip, ".veh-session-total"), q(lgLog, ".veh-log-none"), lgLog.querySelector(".veh-reset").hidden];
+lgAt(540, 1640, emptyTrailer(0)); lgAt(540, 0, emptyTrailer(1640));
+lgAt(544, 1640, emptyTrailer(1640)); lgAt(544, 0, emptyTrailer(3280));
+// the level a message late
+lgAt(548, 1640, emptyTrailer(3280)); lgAt(548, 0, emptyTrailer(3280)); lgAt(548, 0, emptyTrailer(4920));
+// tipped beside it: the level doesn't rise within 2 s
+lgAt(550, 1640, emptyTrailer(4920)); lgAt(550, 0, emptyTrailer(4920)); lgAt(550, 0, emptyTrailer(4920), 2500);
+// a second trailer opens its own group
+lgAt(552, 1640, trailerB(0)); lgAt(552, 0, trailerB(1640));
+logBtn.click();
+const lgOpened = [lgLog.hidden, logBtn.getAttribute("aria-expanded")];
+const lgShown = logShow();
+const oneLoad = `${(1640).toLocaleString()} L`;
+lgAt(553, 1640, trailerB(1640));
+const lgNowRow = [...lgLog.querySelector(".veh-log-now").children].map((c) => c.textContent).join("|");
+lgAt(554, 1640, trailerB(22000));
+const lgFull = joinKids(lgLog.querySelector(".veh-log-group .veh-log-head"));
+lgLog.querySelector(".veh-log-close").click();
+const lgClosed = [lgLog.hidden, logBtn.getAttribute("aria-expanded")];
+logBtn.click();
+const lgReopened = lgLog.hidden;
+logBtn.click();
+const lgToggled = lgLog.hidden;
+const lgStripShown = [q(lgStrip, ".veh-session-total"), !!lgStrip.querySelector(".veh-reset"), lgLog.querySelector(".veh-reset").hidden];
+lgLog.querySelector(".veh-reset").click();
+check("loader: session log: Log opens and closes it; by target, newest first; booked when the level rose; pace, Full at; Reset",
+  [lgEmpty, lgOpened, lgShown, lgNowRow, lgFull, lgClosed, lgReopened, lgToggled, lgStripShown,
+    [q(lgLog, ".veh-log-none"), lgLog.querySelector(".veh-reset").hidden, q(lgStrip, ".veh-session-total"), lgTally.log().length]],
+  [[true, "No loads yet", "No loads yet", true], [false, "true"],
+    ["5 loads · 5.5 t", [
+      ["Fliegl ASW 271 · open · 1 load · 1.1 t · ≈ 13 to go", [`09:12|Potatoes|load 1|${oneLoad}|1.1 t`]],
+      // left for another: closed to one line
+      ["Krampe Bandit 750 · 3 loads · 3.3 t · 09:00–09:08", []],
+      ["Elsewhere · 1 load · 1.1 t", [`09:10|Potatoes|load 1|${oneLoad}|1.1 t`]]],
+    "Pace ≈ 20 loads an hour · 22 t/h", "Full at ≈ 09:51 at this pace"],
+    `Now|Potatoes → Fliegl ASW 271|${oneLoad}|1.1 t`, "Fliegl ASW 271 · Full · 1 load · 1.1 t · 09:12",
+    [true, "false"], false, true, ["5 loads · 5.5 t", false, false],
+    ["No loads yet", true, "No loads yet", 0]]);
+
+// the side panel: a seeder's tanks, the load's distribution, or none
+const sideS = createStore();
+const sideCard = vsc.targetCard(sideS, { tally: vsc.createTally(sideS) });
+const sideAt = (v) => { sideS.set("cab", undefined); sideS.set("vehicles", { controlledId: 1, vehicles: [v] });
+  const side = sideCard.querySelector(".veh-side");
+  return side.hidden ? "none" : `${side.dataset.kind}:${q(side, ".veh-side-label")}`; };
+const tanks = [{ unit: 1, level: 930, capacity: 3000, fillType: "fertilizer", fillTitle: "Fertilizer" },
+  { unit: 2, level: 2900, capacity: 5000, fillType: "seeds", fillTitle: "Seeds", accepts: true }];
+const sideTanks = [sideAt({ ...lifterVehicle(1000), target: seederTarget(2900, { tanks }) }),
+  [...sideCard.querySelectorAll(".veh-tank")].map((r) => `${q(r, "b")}|${q(r, ".veh-tank-litres")}|${q(r, ".veh-tank-note")}`)];
+const heap = [1.2, 1.2, 1.1, 1.1, 1.0, 0.9, 0.8, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.1, 0.05, 0.05];
+const sideDist = [sideAt(loaderVehicle({ target: trailerTarget({ surface: { heights: heap, length: 7.5 } }) })),
+  sideCard.querySelectorAll(".veh-dist-col").length, [...sideCard.querySelectorAll(".veh-dist-third")].map((t) => t.textContent),
+  sideCard.querySelector(".veh-dist").dataset.low, q(sideCard, ".veh-dist-low")];
+check("loader: side panel: the tanks with more than one, the load distribution with a surface, none otherwise", [sideTanks, sideDist,
+  sideAt({ ...lifterVehicle(1000), target: seederTarget(2900, { tanks: [tanks[1]] }) }), sideAt(loaderVehicle({ target: trailerTarget() })),
+  sideAt(loaderVehicle({ target: trailerTarget({ surface: { heights: heap.map(() => 0), length: 7.5 } }) }))],
+  [["tanks:The seeder's tanks", [`Seeds · 58 %|${(2900).toLocaleString()} / ${(5000).toLocaleString()} L|Filling now`,
+    `Fertilizer · 31 %|930 / ${(3000).toLocaleString()} L|Takes fertilizer`]],
+  ["distribution:Load distribution", 8, ["61 % Front", "32 % Middle", "7 % Back"], "7", "Low here"], "none", "none", "none"]);
+
+// the load column's gauge: a bucket's level, a bag's what's left, a pallet's badge
+const gS = createStore();
+const gCard = vsc.loadCard(gS, { tally: vsc.createTally(gS) });
+const gAt = (v) => { gS.set("cab", undefined); gS.set("vehicles", { controlledId: 1, vehicles: [v] }); return q(gCard, ".veh-gauge-text"); };
+check("loader: the load column's gauge", [gAt(loaderVehicle()), gAt(lifterVehicle(620)), gAt(forksVehicle([seedPallet])),
+  gAt(loaderVehicle({ bucket: 0 })), q(gCard, ".veh-load-line b")],
+  ["82 %", "1 bigbag · 62 % left", "1 pallet", "", "Empty"]);
 
 // a front loader and its tools have no lowered or raised (Vincent, 2026-10-26)
 const impS = await import("./src/widgets/vehicleTools.js");
@@ -1903,7 +2093,8 @@ const vehScreen = appV.querySelector('.screen[data-screen="vehicle"]');
 const loaderScreen = appV.querySelector('.screen[data-screen="loader"]');
 // the column's All tools group hides itself without a rig (specs/0013)
 const vehGroups = [...vehScreen.querySelectorAll(".control-column .control-group")].filter((g) => !g.hidden);
-const slotsOf = (el) => ["veh-rig", "veh-load", "veh-target", "tool-cards", "tools-also", "field-panel", "implements-card"]
+const slotsOf = (el) => ["veh-rig", "veh-load", "veh-target", "tool-cards", "tools-also", "field-panel", "implements-card",
+  "veh-session", "veh-log"]
   .map((c) => !!el?.querySelector(`.slot-group .${c}`));
 check("theme: the Vehicle screen's slots and its column", [
   slotsOf(vehScreen), slotsOf(loaderScreen),
@@ -1913,7 +2104,7 @@ check("theme: the Vehicle screen's slots and its column", [
   [...appV.querySelectorAll('.control-column .control[data-control="engineOn"]')].length,
   THEMES[0].screens.filter((s) => s.tab === "vehicle" || s.id === "vehicle").map((s) => `${s.choice}:${s.icon}`),
   [...appV.querySelectorAll(".tab")].map((t) => t.dataset.screen)],
-  [[true, false, false, true, true, true, false], [true, true, true, false, false, false, false],
+  [[true, false, false, true, true, true, false, false, false], [true, true, true, false, false, false, false, true, true],
     // no Hitch group: Attach is Drive's sixth button (specs/0016)
     ["Lights", "Drive"], ["Cruise −", "Cruise", "Cruise +", "Engine", "AI worker", "Attach"], ["Lights", "Drive"],
     // a column on Map, Vehicle, Loader, Harvester and GPS (specs/0021)
@@ -1924,7 +2115,7 @@ check("theme: the Vehicle screen's slots and its column", [
 const pageS = createStore();
 const loadsEl = vsc.loadCard(pageS, { variant: "loads", tally: vsc.createTally(pageS) });
 const onLoaderEl = vsc.loadCard(pageS, { variant: "loader", tally: vsc.createTally(pageS) });
-const pageShow = (el) => [q(el, ".veh-card-label"), el.dataset.mode, el.querySelector(".veh-tally").hidden];
+const pageShow = (el) => [q(el, ".veh-card-label"), el.dataset.mode];
 pageS.set("vehicles", { controlledId: 1, vehicles: [loaderVehicle({ extra: { mass: 9.4 } })] });
 pageS.set("cab", loaderCab());
 const withLoader = [pageShow(loadsEl), q(loadsEl, ".veh-rig-mass"), pageShow(onLoaderEl)];
@@ -1932,7 +2123,7 @@ pageS.set("vehicles", { controlledId: 1, vehicles: [seedVehicle()] });
 pageS.set("cab", seedCab());
 check("vehicle page: Loads on the Vehicle page, On the loader on Loader (Loads without a loader)",
   [withLoader, pageShow(onLoaderEl)],
-  [[["Loads", "loads", true], "Rig 9.4 t", ["On the loader", "loader", false]], ["Loads", "loads", true]]);
+  [[["Loads", "loads"], "Rig 9.4 t", ["On the loader", "loader"]], ["Loads", "loads"]]);
 
 // the pick (specs/0002 revision 2): Loader for a loader machine or a loader
 // tool in the rig; a front loader with no tool, a wagon, a seeder or a

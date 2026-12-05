@@ -730,3 +730,40 @@ function Api.pipeTarget(vehicle)
     end
     return known, nil
 end
+
+-- specs/0002 revision 3 (part 3): the fill surface along a target, count
+-- heights front to back in m above its floor, and the length they span; nil
+-- when a name is missing or a call fails. Unverified (community LUADOC,
+-- the spike's fillVolume probe checks it): FillVolume's
+-- spec_fillVolume.volumes[1].volume is the fill plane, read in its own
+-- space by the engine's getFillPlaneHeightAtLocalPos(plane, x, z), with +z
+-- toward the front (the hitch) and heightOffset its floor; the length is
+-- the volume's own (length), else the vehicle's size.length.
+function Api.fillSurface(object, count)
+    local spec = object.spec_fillVolume
+    if type(spec) ~= "table" or type(spec.volumes) ~= "table" or getFillPlaneHeightAtLocalPos == nil then
+        return nil
+    end
+    local volume = spec.volumes[1]
+    if type(volume) ~= "table" or volume.volume == nil then
+        return nil
+    end
+    local length = volume.length
+    if type(length) ~= "number" then
+        length = type(object.size) == "table" and object.size.length or nil
+    end
+    if type(length) ~= "number" or length <= 0 then
+        return nil
+    end
+    local floor = type(volume.heightOffset) == "number" and volume.heightOffset or 0
+    local heights = {}
+    for i = 1, count do
+        local z = length / 2 - (i - 0.5) * length / count
+        local ok, height = pcall(getFillPlaneHeightAtLocalPos, volume.volume, 0, z)
+        if not ok or type(height) ~= "number" or height ~= height then
+            return nil
+        end
+        heights[i] = math.max(0, height - floor)
+    end
+    return heights, length
+end

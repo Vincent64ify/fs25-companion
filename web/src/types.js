@@ -100,6 +100,13 @@
  *   []); workWidth, workSpans and spraySpans as a tool's, when the
  *   vehicle works the ground itself (a self-propelled sprayer, mod 0.20.2);
  *   harvest (VehicleHarvest) on a combine (mod 0.24.0, specs/0023).
+ *   With a loader (specs/0002, mod 0.8.5): carried (the pallets and bags on
+ *   it) and target {id, name, category, distance, fillType, fills (its unit
+ *   that takes the load, with free), massLimit?, stale?}; since mod 0.25.0
+ *   (revision 3) target.tanks (every unit the HUD shows, accepts on the one
+ *   that takes the load; absent with one) and target.surface {heights
+ *   (16, m above its floor, front to back), length} (absent without a fill
+ *   volume).
  * An AI worker's vehicle carries ai {job?, description?, helper?}.
  * @typedef {Pose & {
  *   id: number|string, name?: string, typeName?: string, farmId?: number,

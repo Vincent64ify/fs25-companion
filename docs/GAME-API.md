@@ -901,5 +901,10 @@ says so.
     `getSelectedImplement`, `getAttacherJointIndexFromObject`,
     `getAttacherJointByJointDescIndex`, `getIsFillUnitActive`,
     `getFillUnitUnloadPalletFilename`, `getFillTypeByFruitTypeIndex`.
+- **The load distribution** ([specs/0002](../specs/0002-vehicle-screen.md)
+  revision 3, mod 0.25.0, `Api.fillSurface`; spike 0.0.22 checks them):
+  `spec_fillVolume.volumes[1]` (`volume` the fill plane, `heightOffset`
+  its floor, `length`, else the vehicle's `size.length`) and the engine's
+  `getFillPlaneHeightAtLocalPos(plane, x, z)`, with +z toward the hitch.
 - **Not found yet** ([PLAN.md](PLAN.md)): the call that opens the AI job
   screen and Refill at a fill station.

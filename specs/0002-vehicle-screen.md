@@ -1,9 +1,11 @@
 # 0002: Vehicle and Loader screens
 
-Status: live-checked (revision 2, 2026-10-27; revision 1, mod 0.8.6, 2026-10-26)
-Mod: 0.8.6 · Started: 2026-10-25 · Design: [THEMES.md, Vehicle screen](../docs/THEMES.md#the-vehicle-tab)
+Status: revision 3 built (mod 0.25.0, 2026-12-05), live check open; live-checked (revision 2, 2026-10-27; revision 1, mod 0.8.6, 2026-10-26)
+Mod: 0.25.0 (revision 3; revisions 1 and 2: 0.8.6) · Started: 2026-10-25 · Design: [THEMES.md, Vehicle screen](../docs/THEMES.md#the-vehicle-tab)
 (revised by this spec),
-canvas [FS25 Companion: Vehicle screen](https://claude.ai/artifact/UCGXbQrd4gTozRk67NcnWw)
+canvas [FS25 Companion: Vehicle screen](https://claude.ai/artifact/UCGXbQrd4gTozRk67NcnWw);
+revision 3: board [Loader: four directions](https://claude.ai/artifact/V8wFr9H8EvYr1wTbpsaJEK)
+(direction A), research [loader-inspiration.md](../docs/research/loader-inspiration.md)
 
 ## Goal
 
@@ -22,6 +24,192 @@ and a tap on the Merlo's or the L90H's tile opened the Implement tab,
 where a telehandler or a wheel loader has nothing to do. So the page
 became Loader, picked by itself like Harvester, with a plain Vehicle page
 beside it, and a tap no longer changes the page.
+
+## Revision 3: the Loader page, A · Passes
+
+Drafted 2026-12-05 from the Loader redesign. It went the Harvester's way,
+with research first, then five directions on one board, but it stays in
+New Holland style: the colours, type, icons and finish don't change, only
+the layout does (Vincent). On the board, Vincent:
+- dropped C (Ticket book) and kept its log as a panel;
+- picked **A · Passes**, with the trailer drawn as B's fill line laid on
+  its side ("I'd prefer the trailer to have steps like the B fill line,
+  but horizontal");
+- asked that the trailer's fill be "way more visible", and that the loads
+  still to come share its full-height look ("instead of the bordered
+  button style");
+- asked for the load's uneven spread in the trailer, named "load
+  distribution";
+- asked for "always a way to detach the front loader tool";
+- asked for a seeder's tanks and for pallets and big bags.
+
+Every case also has to work with Trailer Fill Limit off ("some players
+don't play with the weight limit"). Sized for the iPad mini first
+(1158 × 676), then 1180 × 820. Approved by Vincent on 2026-12-05.
+
+It comes in three parts, all in this revision (Vincent, 2026-12-05):
+1. **The page** (web only): the layout, the fill line, the count,
+   Detach, the session strip and the session log.
+2. **The target's tanks** (a small mod addition): a seeder's other
+   tanks beside the one you fill.
+3. **Load distribution** (mod, game names not verified): how the load
+   is spread along the trailer. Built after its spike; its panel shows
+   only when the data comes.
+
+Loading a flatbed (board situation 5) is not in it: it needs research of
+its own (Out of scope).
+
+**Layout** (1158 × 676 and 1180 × 820): the rig strip on top, as now. Under
+it, On the loader (a column 250 wide) beside the Target card. Under both,
+the session strip, full width. The column stays as it is.
+
+**Behaviour.**
+- **On the loader:**
+  - a tall gauge: a bucket's level with its %; a bigbag's level,
+    "1 bigbag · 62 % left"; a pallet's badge, "1 pallet";
+  - what's on it, big ("Potatoes", "Seeds bigbag"), with its litres and
+    tonnes ("2,498 L · 1.7 t"; a bag "620 of 1,000 L · 0.5 t");
+  - "Nothing mounted" and "Empty" as now;
+  - then the tool's row: its name and kind ("Volvo General Purpose
+    Bucket", "Bucket · on the loader") and **Detach**.
+- **Detach is always there for the loader's tool** (Vincent, 2026-12-05):
+  - It acts on the loader's tool (`loaderTool`): the bucket, forks,
+    lifter or bale grab. Never a carried bag or pallet, never the front
+    loader's arm, never the vehicle.
+  - It sends `implement.detach` with the tool's id, as a Vehicle page
+    card's Detach does (specs 0012 and 0016): faded while the game says
+    no (`isDetachAllowed`), "Failed" on the button when refused.
+  - With no tool in the rig (a telehandler with nothing coupled), there's
+    nothing to take off, so no Detach.
+  - Attach stays in the Drive column, attach only (spec 0016).
+- **Target card,** from the top:
+  - **Head:** the target's badge, name, category and distance. A
+    "Weight limit first" chip when the weight limit sets the count.
+  - **The fill line** "In this trailer" ("seeder", "spreader": the
+    category's word), with the fill type and "9,992 / 29,500 L" on the
+    right. A bar 104 px tall across the card, Empty on the left, Full on
+    the right, every part full height with no borders:
+    - **what's in it:** one solid block in `--ok-fill` with its % big
+      ("34 %"). A small tick at its foot for each load already in it,
+      but only while the session's loads into this target add up to its
+      level (within 5 %). Not for a seeder, which sows its tank down, nor
+      for a target that held something before the session;
+    - **Now:** the load on the loader, as wide as its litres, in a light
+      green tint, labelled "Now". With nothing on the loader it's the
+      last load's size, labelled "Next";
+    - **the loads to come:** one cell per load, numbered up to the count,
+      each a full load's litres wide on the bar's own background, a small
+      tick at the foot between them. The last one is narrower when it
+      only part-fills;
+    - **Trailer Fill Limit on, weight first:** the room past where the
+      weight stops it is hatched, behind a heavy stop line labelled
+      "Weight limit · 24.0 t ▲". Off: no stop, the cells run to Full;
+    - under the bar: "Empty" and "Full".
+  - **The count:**
+    - "7", big, then "more loads". The word follows what's carried:
+      "bags" for a bigbag, "pallets" for a pallet, singular for one;
+    - under it, "The last one takes about 1.1 t" ("This one takes
+      about …" when one is left), in the load's own tonnes (a pallet of
+      lime weighs as lime). With a part-empty bag on the hook: "This
+      bag, then full bags; the last takes about 280 L";
+    - Full: the bar all green and the green "Full" chip in place of the
+      count;
+    - out of range: the card dimmed, "The last target, still live";
+    - under Trailer Fill Limit, the weight meter under the count
+      ("Weight · 53 %", "12.6 / 24.0 t").
+  - **The side panel** (310 wide), one of:
+    - **the target's tanks** (part 2), when it has more than one: each
+      tank's meter with litres, the one you fill first. It reads
+      "Filling now", the others "Takes fertilizer" (an empty one "Takes
+      another fill");
+    - **Load distribution** (part 3), when the target sends its fill
+      surface;
+    - none: the count takes the room.
+  - **No target:** "Come near something to fill", with "Within 15 m, a
+    vehicle that takes what's on the loader" under it.
+- **Load distribution** (part 3):
+  - the target's fill in 8 sections from front (the hitch) to back, each
+    a column as high as the load is there;
+  - under it, the share of the load in the front, middle and back
+    thirds ("69 % Front · 27 % Middle · 4 % Back");
+  - an arrow with "Low here" over the lowest section;
+  - a hint only: the count goes by litres and tonnes, whatever the
+    shape.
+- **Session strip** (the tally, moved out of the load card): "This
+  session", "13 loads · 22.5 t" (the word follows the load as above),
+  one entry per fill type, and **Log**. Reset moves into the log, so you
+  see what you clear.
+- **Session log,** a panel:
+  - **Opening and closing:** Log opens it; × or Log again closes it. It
+    slides in from the right over the Target card and the right of the
+    strip. On the loader and its Detach stay in view, and the column
+    still works.
+  - **Header:** "This session", the total, Reset (only with loads), ×.
+  - **Now row:** what's on the loader → the target, litres, tonnes.
+  - **Then each target, newest first:**
+    - an open one has a heading ("Fliegl ASW 271 · open · 4 loads ·
+      6.9 t · ≈ 7 to go") and one row per load ("09:40 · Potatoes ·
+      load 4 · 2,498 L · 1.7 t");
+    - one that got Full, or that you left for another, closes to one
+      line ("Krampe Bandit 750 · Full · 9 loads · 15.6 t ·
+      08:50–09:22");
+    - a load goes to a target only if that target's level rose by it
+      (Vincent, 2026-12-05). A bucket tipped on the ground beside the
+      trailer, or a load with no target, goes under "Elsewhere": one
+      group at the bottom of the list, with its rows.
+  - **Times:** the game's clock, as on the pill.
+  - **Foot:** "Pace ≈ 20 loads an hour · 34 t/h", in game hours over the
+    last 15 game minutes, from 3 loads. With a target: "Full at
+    ≈ 10:05 at this pace".
+  - **No loads:** "No loads yet", with one line on how it fills.
+  - The list scrolls when it's longer than the panel.
+  - Like the tally: since the page opened, across vehicles, until Reset.
+- **Day and Night:** both palettes. The fill line in `--ok-fill`, no
+  yellow at night, and the Now tint and the ticks still read at night.
+- **Compact (portrait):** one column with On the loader, Target (its
+  side panel under the count), then the strip. The log is a full-height
+  sheet.
+
+**Data contract.**
+- **Mod → companion** (`vehicles`, `target`; Protocol v1, fields only):
+  - part 2: `target.tanks[]`, every unit of the target shown on the
+    HUD. Fills as everywhere (`unit`, `fillType`, `fillTitle`, `level`,
+    `capacity`), the unit that takes the load with `accepts: true`.
+    Absent with one unit.
+  - part 3: `target.surface`, `{heights: number[], length}`: the fill
+    surface's height above its floor, in m, at 16 points from front to
+    back, and the length they span. The floor is the volume's
+    `heightOffset`. Read at most every 2 s, for any target with a fill
+    volume (the mod can't see which page is open). Absent without one,
+    or when the engine's call fails.
+- **Web:**
+  - `types.js`: `target.tanks`, `target.surface`.
+  - The tally keeps each load's `{time (the game's minutes), targetId,
+    targetName, fillType, title, litres, tonnes}`. The target is the one
+    at that moment, if its level rose by at least half the load since the
+    load before. It's compared within 2 s of the dump, because the
+    target's level arrives a message later. Otherwise the load is booked
+    to no target ("Elsewhere").
+  - `vehicleScreen.js`: `loadCard` becomes the load column with Detach;
+    `targetCard` becomes the fill line, count and side panel; new
+    `sessionStrip` and `sessionLog`.
+  - `theme.js`: the Loader screen's slots.
+  - `style.css`: the fill line, the panel.
+  - THEMES.md: the Loader layout, with a link here.
+
+| Name | Where from | State |
+|---|---|---|
+| `isDetachAllowed()` | Attachable.lua | verified (GAME-API.md, Verified since Phase 0: the Harvester screen's fold and detach) |
+| `detachImplementByObject` | AttacherJoints.lua | verified (GAME-API.md, the setters with no key) |
+| `getMaxComponentMassReached()` with `missionInfo.trailerFillLimit` | Vehicle.lua | verified (GAME-API.md, Trailer Fill Limit): the whole vehicle's mass, so a seeder has it too |
+| FillUnit `showOnHud` | FillUnit.lua | verified (GAME-API.md, Vehicle screen) |
+| `spec_fillVolume.volumes[i]`: `volume` (the fill plane), `baseNode`, `heightOffset` | FillVolume.lua | unverified (community LUADOC, umbraprior, 2025-12-31) |
+| `getFillPlaneHeightAtLocalPos(volume, x, z)` → height | engine, Fillplanes | unverified (community LUADOC); FillVolume calls it in the volume's local space |
+| the fill plane's extent along the trailer (the volume's bounds, else `size.length`) | FillVolume.lua, Vehicle.lua | unverified: the spike looks for it |
+| which way is the front (the volume's local z toward the hitch) | FillVolume.lua | unverified: the spike checks it against a heap you can see |
+
+**Commands.** No new ones. Detach is `implement.detach` with the tool's
+id, the command the Vehicle page's cards use. Reset is local.
 
 ## Behaviour
 
@@ -279,6 +467,27 @@ tally) is local to the page.
 5. **Revision 2** (web only): the `loader` detector and `hasLoader`'s
    new rule, the Loader screen and Vehicle's Loads, the strip's tap.
 
+6. **Revision 3:**
+   - **Part 1 (web):** the tally keeps each load's time and target;
+     `vehicleScreen.js` (the load column, the target card, the session
+     strip and log); `theme.js`, `style.css`; THEMES.md's Loader layout.
+   - **Part 2 (mod):** `collectors/vehicles/Loader.lua` adds `target.tanks`.
+   - **Part 3 (spike, then mod):**
+     - a probe in the spike first (0.0.22, `fillVolume` on the nearby
+       vehicles; how to run it in
+       [research/spike/README.md](../research/spike/README.md#loader-the-load-distribution-spike-0022-spec-0002-revision-3)):
+       the fill volume's fields, 16 heights along it with a heap you can
+       see, which way is the front;
+     - then `Api.lua` (`fillSurface`, guarded) and `target.surface`.
+   - The version in `mod/modDesc.xml` and `Companion.VERSION`.
+
+   Risks:
+   - the ticks rule (the loads add up to the level) must not flicker when
+     the target's level moves by a few litres;
+   - the log grows over a long session: keep the last 200 loads, the
+     totals stay exact;
+   - 16 engine calls every 2 s while there's a target.
+
 Risks:
 - The pick changes the page while you drive (coupling a bucket on the
   Vehicle tab switches to Loader): wanted, but the first time the page
@@ -338,6 +547,53 @@ Automated, revision 2:
   a bucket, then the bucket swapped for a seeder while on the tab (the
   page turns to Vehicle, Loads full width); nothing overflows, touch
   targets 48 px or more.
+
+Automated, revision 3 (written before the code):
+- [x] `web/test.html` "loader: fill line": the solid fill with its %; Now
+  as wide as the load; the cells to come, the last one narrower; the
+  hatched stop and its label under Trailer Fill Limit, none with it off;
+  Next with nothing on the loader; Full.
+- [x] `web/test.html` "loader: ticks": ticks while the session's loads add
+  up to the target's level, none for a seeder sowing down or a target
+  that held something before.
+- [x] `web/test.html` "loader: count": loads, bags, pallets, singular;
+  the part-empty bag's line; dimmed out of range; the weight meter only
+  under the limit.
+- [x] `web/test.html` "loader: Detach": the load column's Detach sends
+  `implement.detach` with the tool's id (the bucket, the lifter, never a
+  carried bag), faded when the game says no, none without a tool.
+- [x] `web/test.html` "loader: session log": Log opens and closes it;
+  loads grouped by target, newest first, with the game's time; Full or
+  leaving closes a group; a load booked to the target only when its
+  level rose (a bucket tipped beside it goes to Elsewhere, also when the
+  level arrives a message late); pace from 3 loads; Full at; Reset only
+  in the log, only with loads.
+- [x] `web/test.html` "loader: side panel": tanks with more than one unit;
+  distribution with a surface (thirds, Low here); none otherwise.
+- [x] `mod/tests/run.lua` (part 2): `target.tanks` lists the HUD's units
+  with `accepts` on the one that takes the load; absent with one.
+- [x] `mod/tests/run.lua` (part 3): `target.surface` has 16 heights front
+  to back from the guarded fill plane; absent without a fill volume or
+  when the call fails.
+- [x] Replay in the browser pane at 1158 × 676 and 1180 × 820, day and
+  night, with the weight limit on and off: a bucket by a trailer, a pallet
+  into a spreader, an empty bucket with no target, the log open and
+  closed; nothing overflows, touch targets 48 px or more.
+
+Live check, revision 3 (the Solek save, the L90H with its bucket by the
+Fliegl, the Merlo with forks and the bigbag lifter, a seeder):
+- [ ] The fill line's % and litres match the game's HUD for the trailer,
+  and the count is right after one more bucket.
+- [ ] With Trailer Fill Limit on, the stop line sits where the game's MAX
+  stops the trailer; with it off, there's no stop and no weight meter.
+- [ ] Detach on the load column takes the bucket off (and the lifter, and
+  the forks); while the game won't, it's faded.
+- [ ] The log: each bucket under the Fliegl with the game's time; a second
+  trailer opens its own group; Reset in the log clears it all.
+- [ ] A seed bigbag over the seeder: "more bags", Now as what's left in the
+  bag; the seeder's tanks (part 2) show seeds and fertilizer.
+- [ ] Load distribution (part 3): tip three buckets at the front, and the
+  front reads high and "Low here" sits at the back, as you see it.
 
 Live check (mod 0.8.6; a tractor with a front loader, a bucket, pallet
 forks and a bigbag lifter; a trailer and a seeder nearby; the spike is
@@ -405,6 +661,25 @@ Live check, revision 2 (no mod change: reload the dashboard):
   `loaderRig` in selectors.js. Its old rule took any implement whose
   category says LOADER, so a front loader with no tool, or a forage
   wagon ("loaderWagons"), made a loader rig; both now don't.
+- Revision 3 (Vincent, 2026-12-05, on the board):
+  - the Loader page stays New Holland style, layout free;
+  - direction A · Passes, the trailer as a horizontal fill line, the fill
+    as the big element, every part full height;
+  - C's log as a panel opened from the session strip, not a page of its
+    own;
+  - Detach always there for the loader's tool;
+  - "Load distribution", not "load shape";
+  - every case with Trailer Fill Limit on and off.
+- Revision 3, Vincent's answers (2026-12-05):
+  - parts 1 to 3 all go in, part 3 after its spike;
+  - Reset only in the log, so you see what you clear;
+  - a load goes to a target only if its level rose, else "Elsewhere";
+  - loading a flatbed needs proper research first (Out of scope).
+- Revision 3, proposed by Claude, for approval:
+  - no ticks inside a seeder's fill, because its level isn't the bags
+    you put in;
+  - one-tank spreaders get no side panel;
+  - a bigbag or pallet is never a target.
 
 ## Out of scope / open questions
 
@@ -412,6 +687,15 @@ Live check, revision 2 (no mod change: reload the dashboard):
   game exposes them separately; check in the spike.
 - The same links on the Implement tab's rig band: likely, in a later fix.
 - Filling from silos and fill triggers (the target is a vehicle only).
+- Revision 3, not in it:
+  - **loading a flatbed** (board situation 5 drew pallet places and the
+    bed from above). Vincent: it "would need actual proper research". A
+    flatbed takes anything together (bigbags, pallets, bales), and mods
+    such as Universal Autoload (loki_79, ModHub mod 325409) load mixed
+    types in size order, in stacks or layers. No fill unit takes them,
+    so what's on a bed, how full it is and how to show it is a research
+    question first (`docs/research/`), then a spec;
+  - **fill-type icons** (THEMES.md, Later).
 
 ## Log
 
@@ -599,3 +883,31 @@ Live check, revision 2 (no mod change: reload the dashboard):
   on the Vehicle tab and on the Map; the tab's name and menu; a tap only
   selects; a page chosen from the menu stays). No new game API names.
   Status: live-checked.
+- 2026-12-05: revision 3 drafted from the Loader redesign: research in
+  `docs/research/loader-inspiration.md`, the board "Loader: four
+  directions" with direction A picked and reworked with Vincent (the
+  horizontal fill line, Detach, the session log, load distribution, a
+  seeder's tanks). Waiting for approval.
+- 2026-12-05: Vincent's answers: all three parts in this revision (load
+  distribution after its spike); Reset only in the log; a load goes to a
+  target only if its level rose; loading a flatbed needs research first
+  (Out of scope). No open questions left; waiting for approval.
+- 2026-12-05: revision 3 approved by Vincent ("Approve, build it").
+- 2026-12-05: revision 3 built (mod 0.25.0). Part 1: the load column
+  with its gauge and Detach, the target card's fill line, count and side
+  panel, the session strip and the session log (`sessionStrip`,
+  `sessionLog`; the tally books each load with its game time and target).
+  Part 2: `target.tanks`. Part 3: `Api.fillSurface` and `target.surface`,
+  guarded, its names unverified; spike 0.0.22 adds the `fillVolume` probe
+  to check them. Automated: 2 new Lua tests (pytest 227 passed) and 7 new
+  checks in `web/test.html` (550, all green). Replay checked in the
+  browser pane at 1158 × 676 and 1180 × 820, day and night, the weight
+  limit on and off: a bucket by the Fliegl (with and without a surface),
+  a lime pallet into a stale spreader, an empty bucket with no target, a
+  part-empty seed bag over a seeder with two tanks, the log open and
+  closed, and compact. No overflow. Settled while building (now in
+  Behaviour and the Data contract): "This one takes about …" for the
+  last load; the count's tonnes are the load's own; an empty other tank
+  reads "Takes another fill"; the no-target hint; Elsewhere is one group
+  at the bottom; the mod reads the surface for any target, as it can't
+  see the page. Live check open: spike 0.0.22 first, then the 6 boxes.

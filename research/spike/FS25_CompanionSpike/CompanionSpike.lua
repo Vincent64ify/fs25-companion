@@ -23,7 +23,7 @@
 CompanionSpike = {}
 local CS = CompanionSpike
 
-local SPIKE_VERSION = "0.0.21"
+local SPIKE_VERSION = "0.0.22"
 local MOD_DIR = g_currentModDirectory or ""
 
 local LIMITS = {
@@ -845,6 +845,51 @@ local function objectInfo(o)
     return info
 end
 
+-- 0.0.22, the Loader's load distribution (specs/0002 revision 3, part 3):
+-- a target's fill volume (FillVolume.lua, community LUADOC): its fields,
+-- 16 heights along the fill plane with getFillPlaneHeightAtLocalPos (the
+-- engine), along its middle and a quarter to each side, and which way its
+-- +z points against the vehicle's (front = the hitch). Read-only, guarded.
+local function fillVolumeProbe(o)
+    local spec = o.spec_fillVolume
+    if type(spec) ~= "table" then
+        return nil
+    end
+    local res = { spec = describe(spec, 2, nil, 80), volumes = {} }
+    res.size = describe(o.size, 1, nil, 20)
+    local length = type(o.size) == "table" and o.size.length or nil
+    local width = type(o.size) == "table" and o.size.width or nil
+    for i, volume in ipairs(type(spec.volumes) == "table" and spec.volumes or {}) do
+        local info = { index = i, fields = describe(volume, 1, nil, 80) }
+        if type(volume) == "table" and volume.volume ~= nil and getFillPlaneHeightAtLocalPos ~= nil
+            and type(length) == "number" then
+            for _, x in ipairs({ 0, type(width) == "number" and width / 4 or 0.5, type(width) == "number" and -width / 4 or -0.5 }) do
+                local row = { x = x, heights = {} }
+                for k = 1, 16 do
+                    local z = length / 2 - (k - 0.5) * length / 16
+                    local ok, h = pcall(getFillPlaneHeightAtLocalPos, volume.volume, x, z)
+                    row.heights[k] = ok and h or ("ERROR " .. tostring(h))
+                end
+                info["along_x" .. tostring(x)] = row
+            end
+        end
+        -- which way the plane's and the base node's +z point, in the vehicle's frame
+        for _, name in ipairs({ "volume", "baseNode" }) do
+            local node = type(volume) == "table" and volume[name] or nil
+            if node ~= nil and localDirectionToLocal ~= nil and o.rootNode ~= nil then
+                local ok, dx, dy, dz = pcall(localDirectionToLocal, node, o.rootNode, 0, 0, 1)
+                info[name .. "_zInVehicle"] = ok and { dx, dy, dz } or ("ERROR " .. tostring(dx))
+            end
+            if node ~= nil and localToLocal ~= nil and o.rootNode ~= nil then
+                local ok, px, py, pz = pcall(localToLocal, node, o.rootNode, 0, 0, 0)
+                info[name .. "_atInVehicle"] = ok and { px, py, pz } or ("ERROR " .. tostring(px))
+            end
+        end
+        res.volumes[#res.volumes + 1] = info
+    end
+    return res
+end
+
 local function vehicleScreenProbe(v)
     local res = { jointTypes = {}, rig = {}, mounted = {}, nearby = {} }
     local names = jointTypeNames()
@@ -929,6 +974,7 @@ local function vehicleScreenProbe(v)
         info.root = (firstOf(o, "getRootVehicle") or o).id
         info.maxComponentMass = o.maxComponentMass
         info.getAvailableComponentMass = firstOf(o, "getAvailableComponentMass")
+        info.fillVolume = fillVolumeProbe(o)
         if carriedType ~= nil then
             for _, f in ipairs(info.fills or {}) do
                 f.allows = firstOf(o, "getFillUnitAllowsFillType", f.unit, carriedType)

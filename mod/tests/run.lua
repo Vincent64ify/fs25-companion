@@ -2188,6 +2188,75 @@ test("vehicle screen: a bucket's load picks the target, under the weight limit",
     g_fillTypeManager, g_localPlayer = nil, nil
 end)
 
+test("vehicle screen: target.tanks lists the HUD's units, accepts on the one that takes the load, absent with one (specs/0002 revision 3)", function()
+    local yard = loaderYard()
+    yard.forks.spec_dynamicMountAttacher.dynamicMountedObjects[yard.pallet] = yard.pallet
+    local t = controlledEntry().target
+    eq(t.id, 10, "the trailer")
+    eq(t.tanks, nil, "one unit: no tanks")
+    -- the trailer drives off: the seeder, its fertilizer and seed tanks
+    yard.at[110] = { 0, 60 }
+    t = controlledEntry().target
+    eq(t.id, 14)
+    eq(#t.tanks, 2)
+    eq(t.tanks[1].unit, 1)
+    eq(t.tanks[1].capacity, 3000)
+    eq(t.tanks[1].accepts, nil, "takes something else")
+    eq(t.tanks[2].unit, 2)
+    eq(t.tanks[2].level, 2900)
+    eq(t.tanks[2].fillType, "seeds")
+    eq(t.tanks[2].accepts, true, "the unit that takes seeds")
+    eq(t.fills[1].unit, 2, "fills keeps the accepting unit alone")
+    -- a unit the HUD hides isn't a tank
+    yard.seeder.spec_fillUnit.fillUnits[1].showOnHud = false
+    eq(controlledEntry().target.tanks, nil, "one unit on the HUD")
+    g_fillTypeManager, g_localPlayer = nil, nil
+end)
+
+test("vehicle screen: target.surface: 16 heights front to back from the fill plane, every 2 s; absent without one or when it fails (specs/0002 revision 3)", function()
+    local yard = loaderYard()
+    yard.forks.spec_dynamicMountAttacher.dynamicMountedObjects[yard.pallet] = yard.pallet
+    g_time = 1000
+    eq(controlledEntry().target.surface, nil, "no fill volume")
+    -- the engine's fill plane (unverified): higher toward the front (+z)
+    local calls = {}
+    getFillPlaneHeightAtLocalPos = function(node, x, z)
+        calls[#calls + 1] = { node, x, z }
+        return 0.2 + math.max(0, z) * 0.08
+    end
+    yard.trailer.size = { length = 8 }
+    yard.trailer.spec_fillVolume = { volumes = { { volume = 501, baseNode = 500, heightOffset = 0.2 } } }
+    g_time = 3100
+    local s = controlledEntry().target.surface
+    eq(#s.heights, 16)
+    eq(s.length, 8)
+    near(s.heights[1], 0.3, "the front: z 3.75 m, above the floor")
+    eq(s.heights[16], 0, "the back")
+    eq(#calls, 16)
+    eq(calls[1][1], 501, "the fill plane")
+    eq(calls[1][2], 0, "along its middle")
+    near(calls[1][3], 3.75)
+    near(calls[16][3], -3.75)
+    -- within 2 s: kept, no engine calls
+    g_time = 4600
+    eq(#controlledEntry().target.surface.heights, 16)
+    eq(#calls, 16, "kept")
+    g_time = 5200
+    controlledEntry()
+    eq(#calls, 32, "again after 2 s")
+    -- the call fails: no surface
+    getFillPlaneHeightAtLocalPos = function() error("no plane") end
+    g_time = 8000
+    eq(controlledEntry().target.surface, nil, "the call failed")
+    -- the volume names no plane
+    getFillPlaneHeightAtLocalPos = function() return 0.5 end
+    yard.trailer.spec_fillVolume = { volumes = { {} } }
+    g_time = 11000
+    eq(controlledEntry().target.surface, nil, "no plane")
+    getFillPlaneHeightAtLocalPos, g_time = nil, nil
+    g_fillTypeManager, g_localPlayer = nil, nil
+end)
+
 -- Experimental theme's Harvester page (specs/0023): the trailers in reach, the pipe --
 
 -- a combine with wheat in its tank and trailers around it, each at x, z

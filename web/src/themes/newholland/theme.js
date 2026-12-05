@@ -75,16 +75,19 @@ export default {
       readout: VEHICLE_READOUT,
     },
     {
-      // the Vehicle tab's page for a loader (specs/0002): the rig strip over
-      // the Load and Target cards (rows auto | 1fr, columns 1fr | 1fr; Load
-      // full width without a loader), then the column as on Vehicle; the
-      // bottom bar's readout as on Vehicle (specs/0013)
+      // the Vehicle tab's page for a loader (specs/0002 revision 3, A ·
+      // Passes): the rig strip over On the loader (250 wide) and the Target
+      // card, the session strip under both, the session log a panel over the
+      // Target card (Load full width without a loader), then the column as
+      // on Vehicle; the bottom bar's readout as on Vehicle (specs/0013)
       id: "loader", label: "Loader", icon: "loader", tab: "vehicle", choice: "Loader", when: "loader",
       slots: [
         { group: "vehicle", slots: [
           { widget: "rigStrip" },
           { widget: "loadCard" },
           { widget: "targetCard" },
+          { widget: "sessionStrip" },
+          { widget: "sessionLog" },
         ] },
         { controls: true },
       ],

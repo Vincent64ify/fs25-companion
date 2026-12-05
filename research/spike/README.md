@@ -426,6 +426,32 @@ already there.
    `csSettings reload`.
 6. On "ERROR" or anything odd, quit without saving and say which step.
 
+## Loader: the load distribution (spike 0.0.22, spec 0002 revision 3)
+
+[Spec 0002](../../specs/0002-vehicle-screen.md) revision 3's part 3 draws
+how the load is spread along a trailer. The mod (0.25.0) reads it from
+names that aren't verified: FillVolume's `spec_fillVolume.volumes[1]`
+(`volume`, the fill plane; `heightOffset`, its floor; `length`, else the
+vehicle's `size.length`) and the engine's
+`getFillPlaneHeightAtLocalPos(plane, x, z)`, with +z toward the hitch.
+Spike 0.0.22 adds `fillVolume` to each of the 5 nearest vehicles in
+`vehicles.controlledDetail.vehicleScreen.nearby`: the spec and each
+volume's fields, 16 heights from front to back along the middle and a
+quarter to each side, and where the plane's +z points in the vehicle's
+frame.
+
+1. Rebuild the zip from `FS25_CompanionSpike/` and install it beside FS25
+   Companion 0.25.0. The Volvo L90H with its bucket of potatoes by an
+   empty Fliegl ASW 271.
+2. Tip three buckets at the front of the trailer (by the drawbar). Get
+   back in the L90H, beside it, and type `csDump`; copy `report.json` away.
+3. Tip two more at the back and `csDump` again.
+4. Send back both reports, and say where the heaps are as you see them.
+
+What they answer: does the first array climb at the front and fall
+toward the back (the front is +z), are the heights in m above the floor
+(`heightOffset`), and is the length the trailer's.
+
 ## Contracts: is getMaxCutLiters safe on an offer? (spike 0.0.14, spec 0018)
 
 `csMaxCut N` calls `getMaxCutLiters()` once on harvest offer N (its
