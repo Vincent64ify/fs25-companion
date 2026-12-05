@@ -1980,6 +1980,7 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .veh-gauge { position: relative; flex: 1 1 auto; min-height: 60px; overflow: hidden; border-radius: 14px; background: var(--line); }
 .veh-gauge > i { position: absolute; right: 0; bottom: 0; left: 0; background: var(--ok-mass); transition: height var(--t-base) var(--ease); }
 .veh-gauge-text { position: absolute; top: 10px; left: 12px; right: 12px; font-size: 15px; font-weight: 700; }
+.veh-gauge[data-over="true"] .veh-gauge-text { color: var(--ok-mass-ink); }
 .veh-gauge[data-kind="badge"] { display: grid; place-items: center; align-content: center; gap: 6px; }
 .veh-gauge[data-kind="badge"] .veh-gauge-text { position: static; text-align: center; }
 .veh-gauge-badge.readout-badge { width: 56px; height: 56px; border-radius: 14px; box-shadow: none; }
@@ -2038,7 +2039,7 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 /* the fill line (revision 3): Empty on the left, Full on the right, every
    part full height, no borders */
 .veh-fl-block { display: flex; flex-direction: column; gap: 6px; }
-.veh-fl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+.veh-fl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; min-height: 22px; }
 .veh-fl-amount { overflow: hidden; font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap;
   font-variant-numeric: tabular-nums; }
 .veh-fl { position: relative; height: 104px; overflow: hidden; border-radius: 14px; background: var(--line); }
@@ -2046,8 +2047,8 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .veh-fl-fill { left: 0; z-index: 1; display: flex; align-items: center; padding-left: 16px; overflow: visible;
   background: var(--ok-mass); color: var(--ok-mass-ink); white-space: nowrap; }
 .veh-fl-fill b { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
-.veh-fl-fill[data-out="true"] { color: var(--text); padding-left: 0; }
-.veh-fl-fill[data-out="true"] b { position: absolute; left: calc(100% + 10px); }
+.veh-fl-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.veh-fl-pct { font-size: 22px; line-height: 1; color: var(--ok); font-variant-numeric: tabular-nums; }
 .veh-fl-tick { top: auto; z-index: 2; height: 22px; border-left: 2px solid var(--ok-mass-tick); }
 .veh-fl-now, .veh-fl-cell { display: grid; place-items: center; overflow: hidden; font-size: 18px; font-weight: 700; }
 .veh-fl-now { background: var(--ok-now); color: var(--ok); }
@@ -2096,6 +2097,7 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .veh-log-btn.control, .veh-reset.control, .veh-log-close.control { flex: none; flex-direction: row; gap: 6px; height: 48px;
   padding: 0 14px; border-radius: 14px; }
 .veh-log-close.control { width: 48px; padding: 0; }
+.veh-reset.control[data-state="asking"] { border-color: var(--warn-border); background: var(--warn-bg); color: var(--warn); }
 
 /* the session log: a panel that slides in over the Target card */
 .veh-log { display: flex; flex-direction: column; min-height: 0; padding: 12px 6px 6px; overflow: hidden;

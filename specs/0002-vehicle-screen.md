@@ -1,6 +1,6 @@
 # 0002: Vehicle and Loader screens
 
-Status: revision 3 built (mod 0.25.0, 2026-12-05), live check open; live-checked (revision 2, 2026-10-27; revision 1, mod 0.8.6, 2026-10-26)
+Status: live-checked (revision 3, mod 0.25.0, 2026-12-05; revision 2, 2026-10-27; revision 1, mod 0.8.6, 2026-10-26)
 Mod: 0.25.0 (revision 3; revisions 1 and 2: 0.8.6) · Started: 2026-10-25 · Design: [THEMES.md, Vehicle screen](../docs/THEMES.md#the-vehicle-tab)
 (revised by this spec),
 canvas [FS25 Companion: Vehicle screen](https://claude.ai/artifact/UCGXbQrd4gTozRk67NcnWw);
@@ -66,7 +66,8 @@ the session strip, full width. The column stays as it is.
 **Behaviour.**
 - **On the loader:**
   - a tall gauge: a bucket's level with its %; a bigbag's level,
-    "1 bigbag · 62 % left"; a pallet's badge, "1 pallet";
+    "1 bigbag · 62 % left"; a pallet's badge, "1 pallet". Its text takes
+    the fill's ink once the level reaches it;
   - what's on it, big ("Potatoes", "Seeds bigbag"), with its litres and
     tonnes ("2,498 L · 1.7 t"; a bag "620 of 1,000 L · 0.5 t");
   - "Nothing mounted" and "Empty" as now;
@@ -90,7 +91,8 @@ the session strip, full width. The column stays as it is.
     right. A bar 104 px tall across the card, Empty on the left, Full on
     the right, every part full height with no borders:
     - **what's in it:** one solid block in `--ok-fill` with its % big
-      ("34 %"). A small tick at its foot for each load already in it,
+      ("34 %"). Under 12 % the block is too narrow for it, so the % goes
+      over the bar, beside "In this trailer", never on Now or the cells. A small tick at its foot for each load already in it,
       but only while the session's loads into this target add up to its
       level (within 5 %). Not for a seeder, which sows its tank down, nor
       for a target that held something before the session;
@@ -145,6 +147,9 @@ the session strip, full width. The column stays as it is.
     strip. On the loader and its Detach stay in view, and the column
     still works.
   - **Header:** "This session", the total, Reset (only with loads), ×.
+    Reset sits by ×, so it asks once more: the first tap turns it into
+    "Really reset?" in the warning colour, the second clears. The ask
+    lapses after 4 s, or when the log closes (Vincent, 2026-12-05).
   - **Now row:** what's on the loader → the target, litres, tonnes.
   - **Then each target, newest first:**
     - an open one has a heading ("Fliegl ASW 271 · open · 4 loads ·
@@ -203,10 +208,10 @@ the session strip, full width. The column stays as it is.
 | `detachImplementByObject` | AttacherJoints.lua | verified (GAME-API.md, the setters with no key) |
 | `getMaxComponentMassReached()` with `missionInfo.trailerFillLimit` | Vehicle.lua | verified (GAME-API.md, Trailer Fill Limit): the whole vehicle's mass, so a seeder has it too |
 | FillUnit `showOnHud` | FillUnit.lua | verified (GAME-API.md, Vehicle screen) |
-| `spec_fillVolume.volumes[i]`: `volume` (the fill plane), `baseNode`, `heightOffset` | FillVolume.lua | unverified (community LUADOC, umbraprior, 2025-12-31) |
-| `getFillPlaneHeightAtLocalPos(volume, x, z)` → height | engine, Fillplanes | unverified (community LUADOC); FillVolume calls it in the volume's local space |
-| the fill plane's extent along the trailer (the volume's bounds, else `size.length`) | FillVolume.lua, Vehicle.lua | unverified: the spike looks for it |
-| which way is the front (the volume's local z toward the hitch) | FillVolume.lua | unverified: the spike checks it against a heap you can see |
+| `spec_fillVolume.volumes[i]`: `volume` (the fill plane), `baseNode`, `heightOffset` | FillVolume.lua | verified (GAME-API.md, Verified since Phase 0: the load distribution) |
+| `getFillPlaneHeightAtLocalPos(volume, x, z)` → height | engine, Fillplanes | verified (GAME-API.md, the load distribution): in the plane's own space |
+| the fill plane's extent along the trailer | Vehicle.lua | verified: no `length` on the volume; `size.length`, about half a metre past the bed at each end |
+| which way is the front (the volume's local z toward the hitch) | FillVolume.lua | verified: +z is the hitch (spike 0.0.22) |
 
 **Commands.** No new ones. Detach is `implement.detach` with the tool's
 id, the command the Vehicle page's cards use. Reset is local.
@@ -582,17 +587,17 @@ Automated, revision 3 (written before the code):
 
 Live check, revision 3 (the Solek save, the L90H with its bucket by the
 Fliegl, the Merlo with forks and the bigbag lifter, a seeder):
-- [ ] The fill line's % and litres match the game's HUD for the trailer,
+- [x] The fill line's % and litres match the game's HUD for the trailer,
   and the count is right after one more bucket.
-- [ ] With Trailer Fill Limit on, the stop line sits where the game's MAX
+- [x] With Trailer Fill Limit on, the stop line sits where the game's MAX
   stops the trailer; with it off, there's no stop and no weight meter.
-- [ ] Detach on the load column takes the bucket off (and the lifter, and
+- [x] Detach on the load column takes the bucket off (and the lifter, and
   the forks); while the game won't, it's faded.
-- [ ] The log: each bucket under the Fliegl with the game's time; a second
+- [x] The log: each bucket under the Fliegl with the game's time; a second
   trailer opens its own group; Reset in the log clears it all.
-- [ ] A seed bigbag over the seeder: "more bags", Now as what's left in the
+- [x] A seed bigbag over the seeder: "more bags", Now as what's left in the
   bag; the seeder's tanks (part 2) show seeds and fertilizer.
-- [ ] Load distribution (part 3): tip three buckets at the front, and the
+- [x] Load distribution (part 3): tip three buckets at the front, and the
   front reads high and "Low here" sits at the back, as you see it.
 
 Live check (mod 0.8.6; a tractor with a front loader, a bucket, pallet
@@ -911,3 +916,68 @@ Live check, revision 2 (no mod change: reload the dashboard):
   reads "Takes another fill"; the no-target hint; Elsewhere is one group
   at the bottom; the mod reads the surface for any target, as it can't
   see the page. Live check open: spike 0.0.22 first, then the 6 boxes.
+- 2026-12-05: from the live check (Vincent): a trailer at 10 % put its %
+  over Next and the cells, and the gauge's 100 % read white on green at
+  night. The narrow fill's % now goes over the bar beside the word; the
+  gauge's text takes the fill's ink once the level reaches it. 2 new
+  checks in `web/test.html` (552, all green); checked in the browser pane
+  at 1158 × 676, day and night.
+- 2026-12-05: spike 0.0.22, three reports (Vincent: the L90H tipping
+  potatoes into a Brantner TR 34090/2 PT+, emptied with EasyDev first).
+  After a reload the game rebuilds the heap evenly in the middle. Three
+  buckets at the front: the heights climb toward +z (front 0.8–1.4 m,
+  the back half at the floor), so +z is the hitch. Two more at the very
+  back: a second heap there and the low point in the middle; the
+  dashboard showed 41 % Front · 27 % Middle · 32 % Back with Low here
+  in the middle. `spec_fillVolume.volumes[1]` has `volume`, `baseNode`,
+  `heightOffset` (about 0), and no `length`. The base node's +z is the
+  vehicle's. `getFillPlaneHeightAtLocalPos` answers in the plane's
+  space, and past the bed's ends it repeats the edge's height (the
+  first two and the last two of 16 points match). So `size.length`
+  (10.9 m, drawbar included) overshoots the bed by about half a metre at
+  each end. That only flattens the end sections a little, so it stays.
+- 2026-12-05: live check, Load distribution (part 3) confirmed by Vincent:
+  the panel matches the heaps in the trailer. Its game names are moved
+  to GAME-API.md. The other 5 revision 3 boxes are still open.
+- 2026-12-05: live check, the fill line and count confirmed by Vincent
+  (the Brantner): 15,508 L matches the HUD; after one more bucket,
+  18,610 L, 62 %, 4 more loads and a new tick. The HUD read 51 % where
+  the dashboard read 52 % (51.7 %): the game rounds down, the dashboard
+  to the nearest.
+- 2026-12-05: live check, the weight limit confirmed by Vincent (the
+  Brantner filled with lime by EasyDev): on, the game's MAX at 19,002 L
+  (34.0 / 34.0 t) and the dashboard's stop line there, the room past it
+  hatched, Full. Off: no stop, no weight label or meter, and 6 more loads
+  of the 2,000 L on the bucket to Full at 30,000 L. (Potatoes filled the
+  same trailer by volume first, 33.7 / 34.0 t: no stop, rightly.)
+- 2026-12-05: live check, Detach confirmed by Vincent: the load column's
+  Detach took off the L90H's bucket, the Merlo's Albutt Pallet Fork and
+  the Quicke BIG BAG LIFTER - DUAL with a bag on it (the lifter named in
+  the toolrow, the bag stayed on it); each `implement.detach` acked ok.
+  The game let a bucket raised all the way up detach, so Detach stayed
+  live there, rightly; no case where the game refuses was found.
+- 2026-12-05: live check, the bigbag over a seeder confirmed by Vincent
+  (the Merlo with the Quicke lifter and two Lizard Seeds bags, 1,000 L and
+  323 L, over the Pöttinger Aerosem VT 5000 DD): "2 more bags", Now as
+  both bags' 1,323 L; the tanks panel with the seed tank Filling now and
+  Solid Fertilizer 1,000 / 1,400 L, as the HUD; the seed tank rose as
+  the bags emptied. A HORSCH Versa (one tank) showed its load
+  distribution instead, rightly. Fixes found, for after the live check:
+  an empty tank that takes the load reads "Empty" (the game sends it no
+  fill type; it should name what it takes); a last load under 0.1 t
+  reads "0.0 t" (give litres); the gauge with two bags reads the first
+  only ("2 bigbags · 100 % left" for 1,323 of 2,000 L).
+- 2026-12-05: live check, the log confirmed by Vincent: the Brantner's
+  loads under it with the game's time, closed to one line once Full; the
+  Fliegl opened its own group; a bucket tipped on the ground went to
+  Elsewhere; Reset in the log cleared it ("No loads yet"). Found: the
+  Detach checks put the forks' two pallets and the lifter's three full
+  bags in Elsewhere as loads (the tool left the rig with them), and a
+  seed bag poured into the Versa, the Väderstad and the Pöttinger was
+  booked only to the last. Status: live-checked, all 6 revision 3 boxes
+  confirmed. The fixes found are in docs/NEXT.md.
+- 2026-12-05: Reset in the log asks once more (Vincent: it sits close to
+  ×): "Really reset?" on the first tap, cleared on the second; the ask
+  lapses after 4 s or when the log closes. Web only. 2 new checks in
+  `web/test.html` (554, all green); seen in the browser pane at
+  1158 × 676, day and night.

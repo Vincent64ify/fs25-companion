@@ -294,6 +294,18 @@ Pöttinger Terria 6040 cultivator at the rear:
   - `spec_motorized.motorTemperature` has value, valueMin 20 and valueMax
     120, no warning level; the motor fan switches on at 95 °C and off at
     85.
+- **The load distribution** (confirmed by Vincent, 2026-12-05, the Volvo
+  L90H tipping potatoes into a Brantner TR 34090/2 PT+, spike 0.0.22 and
+  mod 0.25.0; spec 0002 revision 3, `Api.fillSurface`):
+  - `spec_fillVolume.volumes[1]` has `volume` (the fill plane),
+    `baseNode`, `heightOffset` (its floor, about 0) and `capacity`, but
+    no `length`: the length comes from the vehicle's `size.length`.
+  - `getFillPlaneHeightAtLocalPos(volume, x, z)` gives the fill's height
+    in the plane's own space; its +z is the vehicle's, toward the hitch.
+    Past the bed's ends it repeats the edge's height, and `size.length`
+    (drawbar included) runs about half a metre past the bed at each end.
+  - After a reload the game rebuilds the heap evenly in the middle; the
+    heaps as tipped show only until then.
 - **Tools on the Vehicle page** (confirmed by Vincent, 2026-10-30, a New
   Holland T7.300 with a Samasz KDF 341 S front and XT 390 rear mower,
   mod 0.8.7; spec 0003):
@@ -901,10 +913,5 @@ says so.
     `getSelectedImplement`, `getAttacherJointIndexFromObject`,
     `getAttacherJointByJointDescIndex`, `getIsFillUnitActive`,
     `getFillUnitUnloadPalletFilename`, `getFillTypeByFruitTypeIndex`.
-- **The load distribution** ([specs/0002](../specs/0002-vehicle-screen.md)
-  revision 3, mod 0.25.0, `Api.fillSurface`; spike 0.0.22 checks them):
-  `spec_fillVolume.volumes[1]` (`volume` the fill plane, `heightOffset`
-  its floor, `length`, else the vehicle's `size.length`) and the engine's
-  `getFillPlaneHeightAtLocalPos(plane, x, z)`, with +z toward the hitch.
 - **Not found yet** ([PLAN.md](PLAN.md)): the call that opens the AI job
   screen and Refill at a fill station.

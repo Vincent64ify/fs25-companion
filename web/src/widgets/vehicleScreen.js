@@ -349,6 +349,8 @@ const TICK_MATCH = 0.05;
 const CELL_LABEL_MIN = 2.4;
 // the fill's % sits outside it when it's narrower than this (% of the bar)
 const FILL_LABEL_MIN = 12;
+// how long the log's Reset waits for its second tap, ms
+const RESET_CONFIRM_MS = 4000;
 
 /** "load", "bags": what you carry, counted. */
 const UNIT = { bucket: ["load", "loads"], bag: ["bag", "bags"], pallet: ["pallet", "pallets"] };
@@ -726,6 +728,11 @@ export function loadCard(store, opts = {}) {
     gaugeBar.hidden = g.kind !== "level";
     gaugeBadge.hidden = g.kind !== "badge";
     gaugeText.textContent = g.text;
+    // the text takes the fill's ink once the level reaches it; by 85 % before layout
+    const tall = gauge.clientHeight;
+    gauge.dataset.over = String(g.kind === "level" && (tall > 0
+      ? tall * (1 - g.pct / 100) < gaugeText.offsetTop + gaugeText.offsetHeight
+      : g.pct >= 85));
 
     const key = JSON.stringify([loader, t?.id, loader ? loadLines(v) : rigFills(v).map(({ fill }) => fill)]);
     if (key === lastKey) return;
@@ -997,8 +1004,8 @@ function fillLineParts(view, ticks) {
   const cap = view.capacity || 1;
   const pc = (/** @type {number} */ l) => (100 * l) / cap;
   const level = view.level ?? 0;
-  const fill = linePart("fill", 0, pc(level), `${Math.round(view.pct ?? 0)} %`);
-  fill.dataset.out = String(pc(level) < FILL_LABEL_MIN);
+  // too narrow for its %, the fill goes unlabelled: the card shows it over the bar
+  const fill = linePart("fill", 0, pc(level), pc(level) < FILL_LABEL_MIN ? "" : `${Math.round(view.pct ?? 0)} %`);
   const parts = [fill, ...ticks.map((l) => linePart("tick", pc(l), undefined))];
   const plan = view.plan;
   const end = view.end ?? cap;
@@ -1032,12 +1039,15 @@ export function targetCard(store, opts = {}) {
   const who = h("div", { className: "veh-target-who" }, badge, h("div", { className: "veh-target-text" }, name, sub), first);
   const word = h("span", { className: "veh-card-label veh-fl-word" });
   const amount = h("span", { className: "veh-fl-amount" });
+  // the fill's % over the bar, when the fill is too narrow to hold it
+  const linePct = h("b", { className: "veh-fl-pct" });
   const line = h("div", { className: "veh-fl" });
   line.setAttribute("role", "img");
   const limit = h("span", { className: "veh-fl-limit" });
   const scale = h("div", { className: "veh-fl-scale" }, h("span", { className: "veh-fl-end", text: "Empty" }), limit,
     h("span", { className: "veh-fl-end", text: "Full" }));
-  const lineBlock = h("div", { className: "veh-fl-block" }, h("div", { className: "veh-fl-head" }, word, amount), line, scale);
+  const lineBlock = h("div", { className: "veh-fl-block" }, h("div", { className: "veh-fl-head" },
+    h("span", { className: "veh-fl-title" }, word, linePct), amount), line, scale);
   const countN = h("b", { className: "veh-count-n" });
   const countWord = h("b", { className: "veh-count-word" });
   const countSub = h("span", { className: "veh-count-sub" });
@@ -1079,6 +1089,8 @@ export function targetCard(store, opts = {}) {
     lineBlock.hidden = !view.meter;
     word.textContent = `In this ${view.word}`;
     amount.textContent = view.meter ? `${view.fillTitle} · ${view.litres}` : "";
+    linePct.hidden = !view.meter || (100 * (view.level ?? 0)) / (view.capacity || 1) >= FILL_LABEL_MIN;
+    linePct.textContent = `${Math.round(view.pct ?? 0)} %`;
 
     // ticks: the loads booked to it, while they add up to its level; not
     // in a seeder, which sows its tank down
@@ -1248,7 +1260,8 @@ export function sessionStrip(store, opts = {}) {
  * first: the open one with a row per load, one that got Full or was left
  * for another closed to one line; Elsewhere, the loads no target's level
  * rose by. The pace and when the target is full at it at the foot. Times
- * are the game's clock.
+ * are the game's clock. Reset asks once more ("Really reset?") before it
+ * clears, as it sits by ×; the ask lapses after 4 s or when the log closes.
  * @type {import("./widget.js").CreateWidget}
  */
 export function sessionLog(store, opts = {}) {
@@ -1258,8 +1271,27 @@ export function sessionLog(store, opts = {}) {
   const reset = /** @type {HTMLButtonElement} */ (h("button", { className: "control veh-reset" }, icon("reset"),
     h("span", { className: "control-label", text: "Reset" })));
   reset.type = "button";
-  reset.setAttribute("aria-label", "Reset this session's loads");
-  reset.addEventListener("click", () => tally.reset());
+  const resetLabel = /** @type {HTMLElement} */ (reset.querySelector(".control-label"));
+  const confirmMs = /** @type {{confirmMs?: number}} */ (opts).confirmMs ?? RESET_CONFIRM_MS;
+  let asking = false;
+  /** @type {ReturnType<typeof setTimeout>|undefined} */
+  let askTimer;
+  /** @param {boolean} on */
+  const setAsking = (on) => {
+    asking = on;
+    clearTimeout(askTimer);
+    if (on) askTimer = setTimeout(() => setAsking(false), confirmMs);
+    resetLabel.textContent = on ? "Really reset?" : "Reset";
+    if (on) reset.dataset.state = "asking";
+    else delete reset.dataset.state;
+    reset.setAttribute("aria-label", on ? "Really reset this session's loads? Tap again to clear them" : "Reset this session's loads");
+  };
+  setAsking(false);
+  reset.addEventListener("click", () => {
+    if (!asking) return setAsking(true);
+    setAsking(false);
+    tally.reset();
+  });
   const close = /** @type {HTMLButtonElement} */ (h("button", { className: "control veh-log-close" }, icon("close")));
   close.type = "button";
   close.setAttribute("aria-label", "Close the log");
@@ -1355,6 +1387,9 @@ export function sessionLog(store, opts = {}) {
   store.subscribe("vehicles", render);
   store.subscribe("env", render);
   tally.on(render);
-  sw.on(render);
+  sw.on(() => {
+    if (!sw.open) setAsking(false);
+    render();
+  });
   return root;
 }

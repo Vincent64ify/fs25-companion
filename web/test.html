@@ -1791,6 +1791,7 @@ tallyAt(loaderVehicle({ bucket: 0 }));
 const tallyShown = [q(tallyEl, ".veh-session-total"), [...tallyEl.querySelectorAll(".veh-session-type")].map((e) => e.textContent),
   !!tallyEl.querySelector(".veh-reset")];
 tallyLog.querySelector(".veh-reset").click();
+tallyLog.querySelector(".veh-reset").click();
 check("vehicle screen: tally: shown on the session strip, the log's Reset clears it", [tallyShown,
   q(tallyEl, ".veh-session-total"), tl.get().loads, tl.log().length],
   [["3 loads · 2.7 t", ["Potatoes · 2 loads · 2.3 t", "Seeds · 1 load · 0.4 t"], false], "No loads yet", 0, 0]);
@@ -1882,6 +1883,13 @@ check("loader: fill line: the fill, Now, the loads to come, the weight limit's s
     "Weight limit first", false],
   ["fill:0.0+64.5:65 %", "now:64.5+7.5:Next", "cell:72.0+7.5:2", "cell:79.5+7.5:3", "cell:86.9+7.5:4", "cell:94.4+5.6:5"],
   [["fill:0.0+100.0:100 %"], false, true]]);
+
+// a fill too narrow for its %: the % goes over the bar, beside the word, never on Now or the cells (live check, 2026-12-05)
+const flNarrow = [flAt(loaderVehicle({ target: emptyTrailer(2000) }))[0], q(flCard, ".veh-fl-pct"),
+  flCard.querySelector(".veh-fl-pct").hidden];
+const flWide = [flAt(loaderVehicle({ target: trailerTarget() }))[0], flCard.querySelector(".veh-fl-pct").hidden];
+check("loader: fill line: a narrow fill's % goes over the bar", [flNarrow, flWide],
+  [["fill:0.0+9.1:", "9 %", false], ["fill:0.0+64.5:65 %", true]]);
 
 // ticks: one between the loads in it, while this session's loads add up to its level
 const tickStore = () => {
@@ -1992,7 +2000,13 @@ const lgReopened = lgLog.hidden;
 logBtn.click();
 const lgToggled = lgLog.hidden;
 const lgStripShown = [q(lgStrip, ".veh-session-total"), !!lgStrip.querySelector(".veh-reset"), lgLog.querySelector(".veh-reset").hidden];
-lgLog.querySelector(".veh-reset").click();
+// Reset asks once more (live check, 2026-12-05: it sits by ×): the first tap asks, the second clears
+const lgReset = lgLog.querySelector(".veh-reset");
+lgReset.click();
+const lgAsking = [q(lgReset, ".control-label"), lgReset.dataset.state, lgReset.getAttribute("aria-label"), lgTally.log().length > 0];
+lgReset.click();
+check("loader: session log: Reset asks before it clears", [lgAsking, lgReset.dataset.state], 
+  [["Really reset?", "asking", "Really reset this session's loads? Tap again to clear them", true], undefined]);
 check("loader: session log: Log opens and closes it; by target, newest first; booked when the level rose; pace, Full at; Reset",
   [lgEmpty, lgOpened, lgShown, lgNowRow, lgFull, lgClosed, lgReopened, lgToggled, lgStripShown,
     [q(lgLog, ".veh-log-none"), lgLog.querySelector(".veh-reset").hidden, q(lgStrip, ".veh-session-total"), lgTally.log().length]],
@@ -2028,6 +2042,30 @@ check("loader: side panel: the tanks with more than one, the load distribution w
     `Fertilizer · 31 %|930 / ${(3000).toLocaleString()} L|Takes fertilizer`]],
   ["distribution:Load distribution", 8, ["61 % Front", "32 % Middle", "7 % Back"], "7", "Low here"], "none", "none", "none"]);
 
+// Reset's ask lapses after a while, and when the log closes
+{
+  const rS = createStore();
+  const rTally = vsc.createTally(rS);
+  const rLog = vsc.sessionLog(rS, { tally: rTally, confirmMs: 40 });
+  const rStrip = vsc.sessionStrip(rS, { tally: rTally });
+  rS.set("cab", loaderCab());
+  rS.set("vehicles", { controlledId: 1, vehicles: [loaderVehicle()] });
+  rS.set("vehicles", { controlledId: 1, vehicles: [loaderVehicle({ bucket: 0 })] });
+  rStrip.querySelector(".veh-log-btn").click();
+  const rBtn = rLog.querySelector(".veh-reset");
+  rBtn.click();
+  const asked = rBtn.dataset.state;
+  await new Promise((r) => setTimeout(r, 90));
+  const lapsed = [rBtn.dataset.state, q(rBtn, ".control-label")];
+  rBtn.click();
+  rStrip.querySelector(".veh-log-btn").click();
+  const closed = rBtn.dataset.state;
+  rStrip.querySelector(".veh-log-btn").click();
+  rBtn.click();
+  check("loader: session log: Reset's ask lapses, and closing the log drops it", [asked, lapsed, closed, rTally.get().loads],
+    ["asking", [undefined, "Reset"], undefined, 1]);
+}
+
 // the load column's gauge: a bucket's level, a bag's what's left, a pallet's badge
 const gS = createStore();
 const gCard = vsc.loadCard(gS, { tally: vsc.createTally(gS) });
@@ -2035,6 +2073,9 @@ const gAt = (v) => { gS.set("cab", undefined); gS.set("vehicles", { controlledId
 check("loader: the load column's gauge", [gAt(loaderVehicle()), gAt(lifterVehicle(620)), gAt(forksVehicle([seedPallet])),
   gAt(loaderVehicle({ bucket: 0 })), q(gCard, ".veh-load-line b")],
   ["82 %", "1 bigbag · 62 % left", "1 pallet", "", "Empty"]);
+// its text turns to the fill's ink once the level reaches it (live check, 2026-12-05: white on green at night)
+const gOver = (bucket) => { gAt(loaderVehicle({ bucket })); return gCard.querySelector(".veh-gauge").dataset.over; };
+check("loader: the gauge's text on the fill", [gOver(1640), gOver(2000), gOver(1900)], ["false", "true", "true"]);
 
 // a front loader and its tools have no lowered or raised (Vincent, 2026-10-26)
 const impS = await import("./src/widgets/vehicleTools.js");
