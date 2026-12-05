@@ -624,18 +624,14 @@ Fliegl, the Merlo with forks and the bigbag lifter, a seeder):
 - [x] Load distribution (part 3): tip three buckets at the front, and the
   front reads high and "Low here" sits at the back, as you see it.
 
-Live check, the fixes found by revision 3's (web only; the Merlo with the
-bigbag lifter and the forks, the Versa, the Väderstad, the Pöttinger):
-- [ ] Detach the lifter with a bag on, and the forks with a pallet on:
-  the log gets no load.
-- [ ] One bag poured into the Versa, then the Väderstad, then the
-  Pöttinger, and set down: a row under each with what it got; the strip
-  counts one bag.
-- [ ] Two bags emptied together into the Pöttinger: both under it.
-- [ ] Over the Pöttinger with its seed tank empty: the tanks panel names
-  it by the bag's seeds, "Filling now"; with two bags on, the gauge reads
-  both ("2 bigbags · 66 % left" for 1,323 of 2,000 L).
-- [ ] A last load under 0.1 t reads in litres.
+Live check, the fixes found by revision 3's (web only). Only the bag's
+split needs the game: whether the target switches to the next seeder
+before its level starts to rise. The other fixes only show data already
+seen live, and the checks in `web/test.html` cover them (Vincent,
+2026-12-05):
+- [ ] One bag poured into two seeders (the Merlo with the bigbag lifter),
+  then set down: a row under each with what it got; the strip counts one
+  bag.
 
 Live check (mod 0.8.6; a tractor with a front loader, a bucket, pallet
 forks and a bigbag lifter; a trailer and a seeder nearby; the spike is
@@ -1026,3 +1022,5 @@ Live check, revision 2 (no mod change: reload the dashboard):
   load under 0.1 t reads in litres; the gauge reads all the bags. 6 new
   checks in `web/test.html` (560, all green), written first and seen
   failing as the live check found. Their live check is open.
+- 2026-12-05: the fixes' live check cut to one box, the bag split over
+  two seeders, the only one that depends on the game (Vincent).
