@@ -240,9 +240,10 @@ export function rulerLanes(c, view, hgt) {
 /**
  * Auto (specs/0023, after spec 0021): Field while you work a lane; Close
  * from a lane's last 40 m, through the turn, and back once you're settled
- * on a lane for 3 s; only while lanes are under 16 px in Field, never on a
- * headland round. Close too while a trailer is under the pipe. Without a
- * course, Field.
+ * on a lane for 3 s; only while lanes are under 16 px in Field. On a
+ * headland round its corners count as a lane's end (40 m either side), as
+ * on the GPS screen (spec 0021, 2026-11-26). Close too while a trailer is
+ * under the pipe. Without a course, Field.
  */
 export function createDeckAuto() {
   let zoomed = false;
@@ -263,9 +264,13 @@ export function createDeckAuto() {
         settledSince = undefined;
         return zoomed;
       }
-      if (typeof cur.lane !== "number") { zoomed = false; settledSince = undefined; return false; }
-      const left = pathAhead(course, rig)?.laneEnd;
-      if (left !== undefined && left <= DECK_AUTO.endM) { zoomed = true; settledSince = undefined; return true; }
+      // a lane: what's left of it; a round's piece: its corners, ends included
+      const p = cur.pts;
+      const nearEnd = typeof cur.lane === "number"
+        ? (pathAhead(course, rig)?.laneEnd ?? Infinity) <= DECK_AUTO.endM
+        : Array.from({ length: p.length / 2 }, (_, k) => Math.hypot(p[2 * k] - rig.x, p[2 * k + 1] - rig.z))
+          .some((d) => d <= DECK_AUTO.endM);
+      if (nearEnd) { zoomed = true; settledSince = undefined; return true; }
       if (zoomed) {
         settledSince ??= now;
         if (now - settledSince >= DECK_AUTO.settleMs) { zoomed = false; settledSince = undefined; }

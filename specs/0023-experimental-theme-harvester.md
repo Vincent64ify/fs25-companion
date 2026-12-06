@@ -201,7 +201,9 @@ Nothing scrolls at 1158 × 676 or 1180 × 820.
   - **Auto:** follows spec 0021's rules: Field while you work a lane;
     Close from a lane's last 40 m, through the turn, and back once you're
     settled for 3 s. Zoom only when lanes are under 16 px in Field.
-    Headland rounds never zoom. Auto here also goes Close while a trailer
+    On a headland round its corners count as a lane's end, as on the GPS
+    screen (spec 0021's Log, 2026-11-26): Close within 40 m of a corner,
+    back once settled 3 s on the next side. Auto here also goes Close while a trailer
     is under the pipe (on a round too, whatever the lanes' width). Without
     a course Auto stays on Field.
   - **Keeping the choice:** it's kept in the browser (`.harvestView`),
@@ -582,3 +584,7 @@ grain trailer):
   key, so the connection ended the strip flush against the screen's
   edge. It now sits 14 px in, only then. Checked in the browser pane at
   1158 × 676, with the key shown and hidden.
+- 2026-12-06: Auto on a headland round (Vincent: the Harvester map
+  didn't zoom on headlands, while the GPS screen does since 2026-11-26):
+  a round's corners count as a lane's end, 40 m either side, then the
+  3 s settle. Both themes' Harvester maps. Not checked in game.

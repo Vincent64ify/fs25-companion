@@ -5275,7 +5275,7 @@ const hdFeed = (/** @type {any} */ course, /** @type {any} */ rig, /** @type {nu
   hdAuto.feed({ course, rig, lanePx: 5, unloading: false, now, ...extra });
 const hdOn = (/** @type {number} */ i) => ({ ...hfCourse, current: { i, left: true } });
 check("harvest deck map: Auto: Field mid-lane, Close in the last 40 m and through the turn, back once settled 3 s on the next; "
-  + "Close while a trailer is under the pipe; never with wide lanes, on a round, or without a course", [
+  + "Close while a trailer is under the pipe; never with wide lanes or without a course", [
   hdFeed(hdOn(1), { x: 100, z: 0, heading: 90 }, 0),
   hdFeed(hdOn(1), { x: 365, z: 0, heading: 90 }, 1000),
   hdFeed(hdOn(1), { x: 404, z: 3, heading: 0 }, 2000),
@@ -5287,6 +5287,18 @@ check("harvest deck map: Auto: Field mid-lane, Close in the last 40 m and throug
   hdFeed(hdOn(3), { x: 100, z: -5, heading: 90 }, 8000),
   hd.createDeckAuto().feed({ course: undefined, rig: hfRig, lanePx: 5, unloading: true, now: 0 })],
   [false, true, true, true, true, false, true, false, false, false]);
+// a headland round (hfCourse's piece 3, corners at x -5 and 405)
+const hdRound = hd.createDeckAuto();
+const hdRoundFeed = (/** @type {any} */ rig, /** @type {number} */ now) =>
+  hdRound.feed({ course: hdOn(3), rig, lanePx: 5, unloading: false, now });
+check("harvest deck map: Auto on a headland round: Field mid-side, Close 40 m before a corner and round it, back once settled 3 s "
+  + "on the next side (spec 0021's rule)", [
+  hdRoundFeed({ x: 200, z: -5, heading: 90 }, 0),
+  hdRoundFeed({ x: 370, z: -5, heading: 90 }, 1000),
+  hdRoundFeed({ x: 405, z: 5, heading: 180 }, 2000),
+  hdRoundFeed({ x: 300, z: 15, heading: 270 }, 3000),
+  hdRoundFeed({ x: 250, z: 15, heading: 270 }, 6100)],
+  [false, true, true, true, false]);
 check("harvest deck map: a mark off the map is pinned 18 px in from its edge, with the way to it", [
   hd.pinToEdge(700, 100, 600, 384), hd.pinToEdge(300, -40, 600, 384), hd.pinToEdge(300, 100, 600, 384)],
   [{ x: 582, y: 100, pinned: true, dx: 1, dy: 0 }, { x: 300, y: 18, pinned: true, dx: 0, dy: -1 }, { x: 300, y: 100, pinned: false, dx: 0, dy: 0 }]);
