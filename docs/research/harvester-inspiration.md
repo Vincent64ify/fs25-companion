@@ -152,6 +152,53 @@ right for the header, and one-tap toggles.
     gauges inside it where the numbers would be.
     ([Tufte: sparkline theory and practice](https://www.edwardtufte.com/notebook/sparkline-theory-and-practice-edward-tufte/))
 
+## Round 2: New Holland style (2026-12-06)
+
+The first round led to the Experimental theme's page (spec 0023). The
+second round, on the board
+[Harvester (New Holland style): five directions](https://claude.ai/artifact/7rbtzcL8mQcSA9mzxRrRCm)
+(private, on claude.ai), redraws New Holland style's Harvester page as the
+Loader page was redrawn ([loader-inspiration.md](loader-inspiration.md)): the
+look is fixed and only the layout is free. Every direction carries spec
+0023's information (the job, how it steers, the field and the contract,
+the tank, the map with Field / Auto / Close and its predictions, the
+trailer and the timeline). Each also shows a header towed behind the
+combine, on its trailer or on its own wheels, with its Fold and a Detach,
+and the combine's own Fold. Today the page says "No header" then, and
+can't unfold the combine or unhook what it tows.
+
+What the look fixes ([THEMES.md](../THEMES.md)):
+
+- **The room:** on the iPad mini (1158 × 676) the column is 232 wide and
+  the page about 890 × 532. That is about 90 px narrower than
+  Experimental's page (156 column), so the map, the trailer, the tank and
+  the timeline share less width. 1180 × 820 adds height, not cells.
+- **Cards and tiles:** white cards on the blue-grey ground, flat (no lift
+  on what you can't press). The machine's buttons are state tiles: a
+  caption, an icon and the state in big type, lit with an outline by day
+  and the steel fill at night. A tile drawn as the column's is 72 × 68 on
+  a short screen, 6 px apart, cards padded 10 px.
+- **The band:** the readout card's blue gradient holds the big numbers.
+  It's flat, white type, one per page.
+- **No yellow at night:** the night palette has none (spec 0013). The only
+  exception is the orange "until full" while a trailer is due. By day,
+  yellow is for badges only. So Experimental's colour jobs map over:
+  limits and targets in the accent blue, predictions in ink, room in OK
+  green, and a hand needed in warn orange (the board first had
+  predictions in orange; that clashed with "a hand needed").
+- **Icons, not words:** New Holland's keys have an icon and a label (spec
+  0012), unlike Experimental's words-only keys.
+- **Map colours** are the GPS screen's (`--gps-done`, `--gps-current`,
+  `--gps-todo`), the same in both themes' fields.
+
+From the lists above, the ideas that fit a card layout best are the
+planning area (7), the home point (2), the interval (12) and the dark
+cockpit (9).
+
+**Picked (2026-12-06):** Vincent picked A · Three cards, after a last
+round of polish to the Loader page's finish (its parts and sizes as
+built). It is spec 0001's revision 4.
+
 ## Patterns across the list
 
 - **Predict, don't report:** trend vectors, the planning area, laylines

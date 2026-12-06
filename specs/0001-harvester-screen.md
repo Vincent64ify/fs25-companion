@@ -1,8 +1,9 @@
 # 0001: Harvester screen
 
-Status: live-checked (revision 2, mod 0.8.4, 2026-10-25; revision 3, the field panel, 2026-11-08)
-Mod: 0.8.4 · Started: 2026-10-25 · Design: [THEMES.md, Harvester screen](../docs/THEMES.md#harvester-page),
-canvas [FS25 Companion: Harvester screen](https://claude.ai/artifact/7arT5R4WwC9qJTTi3i99aL)
+Status: approved (revision 4, the page redrawn: A · Three cards); live-checked (revision 2, mod 0.8.4, 2026-10-25; revision 3, the field panel, 2026-11-08)
+Mod: 0.8.4 (revision 4: no change planned) · Started: 2026-10-25 · Design: [THEMES.md, Harvester screen](../docs/THEMES.md#harvester-page),
+canvas [FS25 Companion: Harvester screen](https://claude.ai/artifact/7arT5R4WwC9qJTTi3i99aL);
+revision 4: board [Harvester (New Holland style): five directions](https://claude.ai/artifact/7rbtzcL8mQcSA9mzxRrRCm), direction A
 
 ## Goal
 
@@ -13,6 +14,307 @@ header. The combine's and the header's states are also their buttons, so
 one tap on what you read changes it. It's the Vehicle tab's other page, not
 a fourth tab. Combines first; forage, beet, potato and cotton harvesters
 come later, once their keys are seen in game.
+
+## Revision 4: the page redrawn, A · Three cards
+
+Approved by Vincent on 2026-12-06. Picked from the board
+[Harvester (New Holland style): five directions](https://claude.ai/artifact/7rbtzcL8mQcSA9mzxRrRCm)
+(private, on claude.ai): direction A, polished to the Loader page's
+finish (spec 0002 revision 3). Research:
+[harvester-inspiration.md](../docs/research/harvester-inspiration.md),
+"Round 2: New Holland style". When built, this section is the page; the
+Behaviour below keeps the rules that stay (the job, Call a trailer, yield,
+units, picking the page) and points here for the rest.
+
+**Why.** The Experimental theme's page (spec 0023) answers what a driver
+asks while harvesting: when am I full, is a trailer there with room, is
+the pipe over it, how much of the field and the contract is left. New
+Holland style's page answers only the first. And with the header towed
+behind the combine, on its trailer or on its own wheels, the page said
+"No header": nothing on it unfolded the combine or unhooked what it tows
+(Vincent, 2026-12-06). The look stays New Holland's (cards, tiles,
+gradients, Day and Night, the 232 column); only the layout is new.
+
+### Layout
+
+The iPad mini first (1158 × 676): the page area is 890 × 532 beside the
+column. Top to bottom, 10 px between parts, nothing scrolls:
+
+1. **Band**, 60 tall.
+2. **Body**, the rest: the tank card (150 wide), the map card (the rest of
+   the width) and the trailer card (250 wide), side by side.
+3. **Timeline card**, 80 tall.
+4. **Tiles**, one row, 80 tall.
+
+At 1180 × 820 the body takes the extra height. Narrow screens (the
+existing one-column layout): band, tank and trailer side by side, map,
+timeline, tiles; the page scrolls there.
+
+The finish is the Loader page's, as built (`theme.css`): cards at radius
+20 with a 1 px border and the card gradient, no lift; uppercase 12 px
+captions; the gradients stay (cards, buttons, the readout, the green
+mass). Night has no yellow (spec 0013): lit tiles use the night's `--on`.
+
+### What each part shows
+
+- **Band** (the readout card's blue, as `.harv-band`): on the left the
+  job at 22 px ("Harvesting · Wheat", the job rule below, with
+  "Unloading · Wheat" while the pipe discharges) over the rig line in pale
+  blue ("CR11 with FD250 FlexDraper"; "CR11 · FD250 on its trailer";
+  "CR11 · FD250 behind, transport"; the model alone with no header). On
+  the right, three readouts at 28 px, each with its label above:
+  - **Steering:** "Lane 13/28", "Round 1/2", "No course", or "AI worker"
+    (spec 0023's top row);
+  - **Field:** label "Field 131 · 22 min", value "46 %" (spec 0021's
+    progress and time left); without a course "≈ 31 %" (the trail's
+    share); off any field "No field" and "–";
+  - **Contract**, its value in pale blue (a target): label
+    "Contract · 3 h 10", value "18.4 / 66 kL"; without a contract on this
+    field, the **yield** ("8.4 t/ha", label "Yield · 21 t/h").
+
+  The speed and its limit move to the tab bar's readout ("7.2 ≤ 10",
+  orange over the limit), as on Experimental (`harvestSpeed`).
+- **Tank card:** "Grain tank", the % at 30 px, then the tank as a standing
+  meter (radius 14) filling from the bottom in the green mass, orange from
+  Call a trailer on, with the call level as a 3 px blue line labelled
+  "Call". Under it, at 15 px: "Full ≈ 4:00" (spec 0023's time to full,
+  m:ss; orange from Call a trailer), "Empty in 0:25" while unloading,
+  "–" while measuring or not filling. Then "6,960 / 14,500 L" and the rate
+  ("1,900 L/min"; "≈ 25 kL/min out" while unloading). From Call a trailer
+  on, a "Call a trailer" pill.
+- **Map card:** spec 0023's map (the field turned lanes across, the crop,
+  stubble, rounds, the combine, the trailer's home spot, the path ahead,
+  Full and the call level, pins at the edge), in the GPS screen's colours
+  (`--gps-*`): limits in the theme's blue (the call bar), predictions in
+  ink (the dashed path, the Full diamond), room in green, a hand needed in
+  orange. Its head: "Field 131" and the Field / Auto / Close switch (the
+  theme's segmented control, the choice ringed); its foot: the view
+  ("Auto · Field"), "Lanes across" (or "North up") and the scale bar. The
+  choice is shared with Experimental (`fs25companion.harvestView`). The
+  close view's lane ruler as spec 0023's, in the theme's type.
+- **Trailer card** (the Loader page's Target card, standing up):
+  - **Head:** a 40 px badge with the trailer icon, the name at 17 px
+    (cut with "…"), where it is under it ("Alongside · 9 m"; "Under the
+    pipe · 4 m" in green; "At the edge · 180 m"; "120 m away", spec
+    0023's rules). The trailer under the pipe, else the nearest.
+  - **The fill line** (72 wide, the card's height, radius 14, no borders,
+    every part full width), bottom to top:
+    - what's in it, one green mass with its % inside, and a 22 px foot
+      tick at each tankful;
+    - the next tank, tinted green, "1 tank" ("This tank" while
+      unloading; orange when it won't all fit under the stop);
+    - what's left after it, a cell with its size in tanks ("0.2") and a
+      22 px foot tick, when it's taller than about 2 %;
+    - the stop, hatched above a 3 px line, at the Trailer Fill Limit
+      (spec 0023's stop); without one, the cells run to the top.
+  - **The count** beside the line: the room at 64 px in green ("1.2"),
+    "tanks of room" at 20 px, "≈ 9 min of crop" (spec 0023's room). While
+    unloading a "Fits" pill (as the Loader's Full) with "this tank" and
+    "0.2 tank spare after"; when it won't fit, an orange "Full" pill with
+    "trailer full first" and "0.2 tank stays in the combine". A trailer at
+    its stop: orange "Full", "no room for the crop". Under the count: "In
+    it 11,400 L" and "Stops at 29,233 L".
+  - **Pipe line:** spec 0023's ("Pipe in · not over it" grey, "Pipe over
+    it · flowing" green, "Pipe out · no trailer under it" orange), with the
+    pipe icon.
+  - **Also:** the other trailers in reach, up to two, one row each (name,
+    distance and fill), as the card's height allows.
+  - **None in reach** while harvesting: the card's border orange, "No
+    trailer" (orange) / "None within 300 m", a hatched empty line, "0" in
+    orange, "in reach", "Full in 1:13, then the harvest stops".
+  - **Standing** (thresher off) with none in reach: "Trailer / Not
+    harvesting", and "No trailer needed · The nearest one shows again once
+    you harvest". A trailer in reach shows as usual.
+- **Timeline card:** spec 0023's 12 minutes on the √ scale (Now, 1, 2, 3,
+  5, 8, 12 min), its labels centred on the card:
+  - Call, a blue bar ("Call 1:00"); orange "Call now" once passed with no
+    trailer;
+  - Lane end (Edge without a course), an ink bar;
+  - Full, an ink diamond in a shaded band (the last minute's rates);
+  - Empty, a green diamond, while unloading;
+  - the trailer's room as a green stretch of the axis from Now, ending in
+    a green bar "Trailer full 9:24" (past 12 min, at the end with an
+    arrow); while unloading, to Empty, with "After this tank · room for
+    0.2 more" under it;
+  - none in reach: a dashed orange box from Now to Full, "No trailer ≤
+    300 m", then orange hatching "Tank full · harvest stops";
+  - Standing: "Nothing due while you aren't harvesting".
+
+  Labels that would overlap follow spec 0023's rule (left side, then
+  joined after " · " in their own colour).
+- **Tiles** (the Loader's state tiles, short: 80 tall, `.control-tile`):
+  caption and icon on top, the state at 20 px at the foot, a 12 px note
+  between them when the tile acts on something it names. Only what the
+  rig has, in this order:
+  - **Thresher**, **Pipe**, **Straw**: as today.
+  - **Header:** Down / Up for a header on the front, as today. Towed, it
+    reads "On trailer" or "Transport" with a dashed border, not lit and
+    not a button.
+  - **Fold:** follows the fold key, as the column's Fold: the combine's
+    own fold (ladder, tank extensions) or the header's, with "on CR11"
+    (what it acts on) as its note. It shows whenever the fold key has a
+    tool that folds, with or without a header on the front. This is what
+    unfolds the combine with its header on the trailer.
+  - **Detach** (new): unhooks the header on the front, or what's towed
+    (the header trailer with the header on it, or the header on its own
+    wheels). Its note "Unhook from CR11", its value what goes ("FD250",
+    "Trailer"). Faded with the game's reason while it refuses
+    (`canNow.detach`, spec 0012); pending until the rig changes, as the
+    cards' Detach.
+  - A tile in the wrong state for the moment gets an orange frame (spec
+    0023's rule, `keyWrong`: the pipe out with no trailer under it while
+    harvesting, the header up while threshing on the move).
+
+**Gone from the page** (open question 1): the Combine card (its stats
+This run, Total, Throughput, and the combine's wear: the readout has
+Wear), the Header card (width, lift bar, limit, wear) and the field panel
+(the map card replaces it). Yield stays in the band without a contract.
+
+### The header, wherever it is
+
+The rig's header is the first that matches:
+
+- **On the front:** as today, the first tool at depth 1 not on the rear
+  that lowers.
+- **Towed on its trailer:** a tool at depth 1 on the rear whose joint is
+  `cutterTrailer` and that carries something (the controlled vehicle's
+  `carried`): the header trailer, named "FD250 on its trailer" after what
+  it carries.
+- **Towed on its own wheels:** a header at depth 1 on the rear (its kind
+  by the Cutters / Headers category), "FD250, transport".
+
+A combine is never the Loader page, whatever it tows or carries (built
+2026-12-06, spec 0002's Log). The band's rig line says where the header
+is. The speed limit is the header's only while it's on the front ("no
+limit" otherwise); the map's working width is the front header's.
+
+### Experimental (spec 0023's page)
+
+The same header rules on its machine keys: HEADER reads "ON TRLR" or
+"TRANSPORT" when towed, FOLD shows whenever the fold key has a tool that
+folds, and a sixth key, DETACH, does what the Detach tile does (open
+question 3); the six keys share the row, about 115 wide each at
+1158 × 676. Its layout doesn't change otherwise.
+
+### Data contract
+
+Nothing new from the mod or the companion: everything is in the stream
+today. Protocol v1 unchanged, no mod change planned.
+
+- **Mod → companion,** read as sent now: `cab.rig[]` (depth, side,
+  `joint`, `can` with `detach` and `fold`, `canNow`, `whyNot`; the
+  vehicle's own `foldable`, `unfolded`, `foldMoving`), `cab.keys.fold`,
+  the controlled vehicle's `carried` and `harvest` (spec 0023).
+- **Web:**
+  - `harvesterScreen.js`: `harvestRig` gains `towed` and `where`
+    ("front" | "trailer" | "transport") beside `head` and `header`; the
+    band's new readouts; the tank card.
+  - `controls.js`: `TILES.fold` shown when the fold key has a tool that
+    folds (not only a header); `TILES.header` reads the towed states and
+    isn't a button then; a new `TILES.detach` over the `detach` control,
+    sending the header's or the towed tool's id.
+  - `harvestDeck.js`: its map, trailer reads (`trailerPanel`), timeline
+    (`timelineOf`) and the view's Auto split so both themes draw them
+    (one place for the predictions); Experimental's keys gain the towed
+    header and DETACH.
+  - `themes/newholland/theme.js` and `theme.css`: the page's grid, the
+    band, the three cards, the timeline card and the short tiles; the
+    old Combine and Header cards and the field panel's `compact` variant
+    leave the page (their code goes if nothing else uses it).
+
+| Name | Where from | State |
+|---|---|---|
+| attacher joint type name `cutterTrailer` | AttacherJoints.jointTypeNameToInt | verified as a name (GAME-API.md, Vehicle screen); **unverified** that a header trailer couples by it |
+| `spec_dynamicMountAttacher.dynamicMountedObjects` holds the header on its trailer | DynamicMountAttacher.lua | **unverified** (verified for pallets: GAME-API.md, Vehicle screen) |
+| how a header on its own wheels couples behind (joint, category) | AttacherJoints, the header's XML | **unverified** |
+| the combine's own fold (`spec_foldable`, `IMPLEMENT_EXTRA2`) | Foldable.lua | verified (GAME-API.md, A combine folds itself) |
+| `isDetachAllowed` on the towed tool | Attachable.lua | verified for tools (GAME-API.md, spec 0012); **unverified** for a header trailer |
+| the harvest topic, pipe target, trailers in reach | spec 0023 | verified (GAME-API.md) |
+
+### Commands
+
+None new. Fold → `tool.fold` with the fold key's tool (the combine's id
+for its own fold), as the column's Fold. Detach → `implement.detach`
+with the header's or the towed tool's id, as the Vehicle page's cards
+(settles when the rig changes, 1.5 s). The other tiles as below.
+
+### Plan
+
+1. `web/test.html` first (the boxes below).
+2. `harvesterScreen.js`: `harvestRig`'s towed header; the band; the tank
+   card. `controls.js`: the tiles.
+3. Split `harvestDeck.js`'s map, trailer card reads and timeline into
+   pieces each theme draws. Risk: the deck is one widget today; the
+   golden replay must not move.
+4. New Holland's page: `theme.js` slots, `theme.css` (the board's A as
+   the reference, its classes renamed to the theme's `harv-` ones).
+5. Experimental's HEADER, FOLD and DETACH keys.
+6. THEMES.md's Harvester page section rewritten.
+
+### Acceptance, revision 4
+
+Automated (written before the code):
+- [ ] `web/test.html`: `harvestRig` finds the header on the front, on its
+  trailer (rear, `cutterTrailer`, carried), on its own wheels (rear,
+  header kind), and none.
+- [ ] `web/test.html`: with the header on its trailer, the Fold tile shows
+  and sends the combine's id; Header reads "On trailer", not a button;
+  Detach sends the trailer's id and says "Trailer"; with the header on
+  the front, Detach sends the header's id.
+- [ ] `web/test.html`: the band's steering, field (with course, trail
+  share, no field) and contract or yield; the readout's limit only with
+  a front header.
+- [ ] `web/test.html`: the trailer card's line: the mass, a tick per
+  tankful, the next tank (over → orange), the rest in tanks, the stop;
+  Fits / Full while unloading; none in reach; standing.
+- [ ] `web/test.html`: Experimental's HEADER, FOLD, DETACH keys with a
+  towed header.
+- [ ] `tests/test_golden.py` unchanged (no viewer message changes).
+- [ ] Replay in the browser pane (`replay-solek`, a combine faked as for
+  revision 3): at 1158 × 676 and 1180 × 820, Day and Night, harvesting,
+  unloading, no trailer, header on its trailer: nothing scrolls, nothing
+  overflows, against the board's A.
+
+Live check (Solek; a combine with a header, a header trailer and a
+header with its own transport wheels, bought for the check, and a trailer
+to unload into):
+- [ ] Harvesting with a trailer alongside: the band, tank, map, trailer
+  card and timeline read as on Experimental.
+- [ ] Unloading on the move: Unloading in the band, "This tank" on the
+  line, Fits, Empty on the timeline.
+- [ ] The header on its trailer: the Harvester page, "on its trailer" in
+  the rig line, Header "On trailer".
+- [ ] Fold unfolds and folds the combine with the header on its trailer.
+- [ ] Detach unhooks the header trailer; Attach hooks it again.
+- [ ] Experimental: the same with its keys.
+- [ ] A header on its own wheels: "transport", Detach unhooks it.
+
+### Decisions (proposed, for approval)
+
+- From the board, not the data: sit 4 there showed "To field 131 ·
+  1.2 km". No distance to a field is sent; off a field the band says
+  "No field", as Experimental.
+- Predictions in ink, not orange or magenta: orange is New Holland's
+  "a hand needed" (board, Vincent's pick).
+- The trailer's room is a stretch of the timeline's axis with a mark, not
+  a bar of its own (Vincent's comment on the board).
+- The trailer card's line counts tankfuls as the Loader's counts loads
+  (Vincent's comment on the board).
+
+### Open questions
+
+1. ~~**What the page drops:** This run, Total, Throughput, the header's
+   width, lift and wear, the combine's wear. Keep any?~~ None: they go
+   (Vincent, 2026-12-06).
+2. ~~**The band without a contract:** yield and throughput, or the tank's
+   %?~~ Yield and throughput, as drafted (Vincent, 2026-12-06).
+3. ~~**Detach on Experimental:** a sixth key on its Harvester page, or
+   none there?~~ A sixth key, DETACH: its Vehicle page is still a "not
+   designed" note, so without it that theme couldn't unhook a towed
+   header (Vincent, 2026-12-06). The six keys share the row.
+4. ~~**Header trailers at Solek:** which ones for the live check?~~ Bought
+   for the check as needed: a header trailer and a header with its own
+   transport wheels (Vincent, 2026-12-06).
 
 ## Revision 3: the field panel
 
@@ -406,3 +708,15 @@ header and a trailer, with and without Precision Farming):
   the header's `can` as `[lower, detach]`: the trail follows it lowered.
   No errors in the log; every press acknowledged. Status live-checked;
   the API facts are in GAME-API.md.
+- 2026-12-06: revision 4 drafted. Vincent found a combine towing its
+  header on a trailer got the Loader page (fixed the same day, spec
+  0002's Log), couldn't unhook it and couldn't unfold. A redesign to
+  Experimental's information went through research and a board of five
+  directions; Vincent picked A · Three cards, polished to the Loader
+  page's finish. Waiting for approval and the open questions.
+- 2026-12-06: Vincent answered open questions 1, 2 and 4 (drop the
+  stats, yield and throughput without a contract, header trailers bought
+  for the check), then 3: a sixth DETACH key on Experimental. No open
+  questions left.
+- 2026-12-06: revision 4 approved by Vincent ("Approve, commit and push,
+  then build").
