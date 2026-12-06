@@ -297,32 +297,49 @@ checks: [specs/0002](../specs/0002-vehicle-screen.md) (revision 3).
 
 #### Harvester page
 
-For a combine, after the canvases
-[FS25 Companion: Harvester screen](https://claude.ai/artifact/7arT5R4WwC9qJTTi3i99aL)
-and
-[FS25 Companion: Harvester with field panel](https://claude.ai/artifact/AK7xCVArrBaBXyhMWf2gT9).
-Behaviour, data and checks: [specs/0001](../specs/0001-harvester-screen.md).
-Combines first; forage, beet, potato and cotton harvesters later, once
-their keys are seen in game.
+For a combine: direction A · Three cards on the board
+[Harvester (New Holland style): five directions](https://claude.ai/artifact/7rbtzcL8mQcSA9mzxRrRCm),
+Experimental's information (spec 0023) in the Loader page's finish.
+Behaviour, data and checks: [specs/0001](../specs/0001-harvester-screen.md)
+(revision 4). Combines first; forage, beet, potato and cotton harvesters
+later, once their keys are seen in game.
 
-- **Layout:** a band in the content area (the job; tank %, until full,
-  yield, speed against the limit), then the Combine card (grain tank,
-  Thresher / Pipe / Straw tiles, Yield, Throughput, This run, Total, wear)
-  beside the Header card over the field panel. The grid's rows are
-  88 | auto | 1fr: the Combine card spans both lower rows; on the right
-  the Header card at its content's height (about 256 px) over the field
-  panel (about 310, its map about 190). The column: Lights and Drive.
-- **Tiles:** the combine's and the header's buttons are state tiles on
-  their cards: the caption, the icon, the state in big type; lit when on.
-- **Header card:** compact: the lift on one line (caption, state, bar),
-  the Header and Fold tiles 80 tall (`.control-tiles[data-short]`),
-  Width / Limit / Wear as small stat tiles like the tool cards'.
-- **Field panel:** the Vehicle page's in its compact variant: no Needs
-  row.
-- **Call a trailer:** the meter turns orange, the chip shows and the
-  band's "until full" turns orange and pulses.
-- **Narrow screens:** one column, the panel 240 tall after the Header
-  card.
+- **Layout:** rows 60 | the rest | 80 | 80, 10 apart, nothing scrolls at
+  1158 × 676: the band; the tank card (150 wide), the map card and the
+  trailer card (250 wide) side by side; the timeline card; one row of
+  tiles. The column: Lights and Drive. The readout's speed carries the
+  front header's limit ("7.2 ≤ 10").
+- **Band:** the readout's blue: the job at 22 px over the rig line in pale
+  blue (where the header is); Steering, Field and Contract (or Yield) at
+  28 px on the right, the contract's value in pale blue (a target).
+- **Cards:** radius 20, a 1 px border, the card gradient, no lift;
+  uppercase 12 px captions.
+- **Tank card:** the % at 30 px over a standing meter (radius 14) in the
+  green mass, orange from Call a trailer, the call level a 3 px blue line;
+  the time to full, the litres and the rate under it; the Call a trailer
+  pill.
+- **Map card:** spec 0023's map in the GPS screen's colours: limits in
+  `--lim` (the call bar), predictions in ink (the dashed path, Full), room
+  in green, a hand needed in orange. The field and the Field / Auto /
+  Close switch in its head; the view, the orientation and the scale in
+  its foot.
+- **Trailer card:** the Loader's Target card standing up: the 40 px badge
+  and the name; the fill line 72 wide (the mass with its %, a foot tick
+  per tankful, the next tank tinted, what's left in tanks, the stop
+  hatched over a 3 px line); the count at 64 px in green, or a Fits / Full
+  pill while unloading; In it and Stops at; the pipe line; Also. None in
+  reach: an orange border and a hatched line.
+- **Timeline card:** the 12 minutes on the √ scale, labels over the axis
+  (13 px bold), ticks under it; marks blue (Call), ink (Lane end, Full),
+  green (Empty); the trailer's room a green stretch of the axis ending in
+  its mark; none in reach a dashed orange box, then hatching.
+- **Tiles:** the Loader's state tiles, short (80 tall): caption and icon,
+  a 12 px note when the tile names what it acts on ("on CR11"), the state
+  at 20 px. Thresher, Header, Pipe, Fold, Straw, Detach. A towed header's
+  Header tile is inert (dashed, not a button); a tile wrong for the
+  moment gets an orange frame.
+- **Narrow screens:** one column that scrolls: the band, tank and trailer
+  side by side, the map 300 tall, the timeline, the tiles three a row.
 
 ### GPS
 

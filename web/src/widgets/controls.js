@@ -20,7 +20,7 @@
 // pending (a fold running) until the game reports the end state.
 
 import { createControl } from "../ui/control.js";
-import { cabOf, controlledVehicle, cruiseOf, entryModel, foldingText, implementById, implementsOf, isLoaderGear, keyTool,
+import { cabOf, controlledVehicle, cruiseOf, entryModel, foldingText, harvestRig, implementById, implementsOf, isLoaderGear, keyTool,
   lightsOf, liveTool, lowersInRig, ptoOf, rigOf, selectedInRig } from "../data/selectors.js";
 import { sendCommand } from "../connection.js";
 import { speedToKmh, speedUnit, speedValue, unitsOf } from "../data/units.js";
@@ -451,12 +451,30 @@ export const CONTROLS = {
       return selected && selected.depth > 0 ? false : undefined;
     },
     settle: { ms: 1500, key: attachedSet } },
+  // the Harvester page's Detach (spec 0001 revision 4): the combine's
+  // header on the front, else what it tows (the header trailer with the
+  // header on it, the header on its own wheels); faded while the game
+  // refuses (canNow.detach, spec 0012), pending until the rig changes
+  harvestDetach: { label: "Detach", icon: "hitch", action: "implement.detach",
+    send: (v, cab) => ({ value: harvestDetachTarget(v, cab)?.id }),
+    read: (v, cab) => {
+      const t = harvestDetachTarget(v, cab);
+      return t ? (t.canNow?.detach === false ? undefined : false) : undefined;
+    },
+    settle: { ms: 1500, key: attachedSet } },
 };
 
+/** What the Harvester page's Detach unhooks. @param {any} v @param {any} cab */
+function harvestDetachTarget(v, cab) {
+  const r = harvestRig(cab, v);
+  return r.header || r.towed;
+}
+
 /**
- * A state tile (the Harvester screen's cards): a control from CONTROLS
- * grown into a tile, its caption, the icon and the state in big type. It
- * reads and sends what that control does; lit while on, unless `lit` is
+ * A state tile (the Harvester page's row of tiles): a control from CONTROLS
+ * grown into a tile, its caption, the icon and the state in big type, and
+ * a small note between them when it acts on something it names ("on CR11").
+ * It reads and sends what that control does; lit while on, unless `lit` is
  * false (Straw and Fold show which, not on or off).
  * @typedef {Object} TileDef
  * @property {string} control its id in CONTROLS
@@ -467,7 +485,29 @@ export const CONTROLS = {
  * @property {(v: any, cab: any) => boolean} [shown] hidden when false
  * @property {(v: any, cab: any) => string} [words] the state on a key with
  *   words only, where it says it otherwise ("Lowered", specs/0023)
+ * @property {(v: any, cab: any) => {value: string, words?: string}|undefined} [inert]
+ *   a state that isn't a button now (the header towed: "On trailer"):
+ *   shown with a dashed border, not lit, a tap does nothing
+ * @property {(v: any, cab: any) => string|undefined} [note] the small note
+ *   (not on keys with words only)
+ * @property {(v: any, cab: any) => string|undefined} [title] why it's faded
+ *   (the game's words)
+ * @property {boolean} [keepValue] its state while faded too, not "–"
  */
+
+/** Where the combine's header is towed, as the Header tile says it. @param {any} v @param {any} cab */
+function headerTowed(v, cab) {
+  const where = harvestRig(cab, v).where;
+  if (where === "trailer") return { value: "On trailer", words: "On trlr" };
+  if (where === "transport") return { value: "Transport", words: "Transport" };
+  return undefined;
+}
+
+/** The combine's model, as the tiles' notes name it. @param {any} v @param {any} cab */
+const combineModel = (v, cab) => {
+  const head = rigOf(cab).find((e) => e.depth === 0);
+  return head ? entryModel(head, v) : undefined;
+};
 
 /** @type {Record<string, TileDef>} */
 export const TILES = {
@@ -481,13 +521,37 @@ export const TILES = {
   // only a combine that can both swath and chop
   straw: { control: "straw", caption: "Straw", lit: false, shown: (v, cab) => !!strawKey.tool(cab),
     state: (v, cab) => (strawKey.tool(cab)?.straw?.swath ? "Swath" : "Chop") },
+  // the header on the front: Down / Up; towed behind: where, not a button
   header: { control: "implementLowered", caption: "Header", icon: "hitchDown",
     state: (v, cab) => (toolFor("lower")(v, cab)?.lowered ? "Down" : "Up"),
-    words: (v, cab) => (toolFor("lower")(v, cab)?.lowered ? "Lowered" : "Raised") },
+    words: (v, cab) => (toolFor("lower")(v, cab)?.lowered ? "Lowered" : "Raised"),
+    inert: headerTowed },
+  // the fold key's tool: the header's, or the combine's own (ladder, tank
+  // extensions), with or without a header on the front
   fold: { control: "fold", caption: "Fold", lit: false, shown: (v, cab) => toolFor("fold")(v, cab)?.foldable === true,
     state: (v, cab) => {
       const i = toolFor("fold")(v, cab);
       return i?.foldMoving ? foldingText(i) : i?.unfolded ? "Unfolded" : "Folded";
+    },
+    note: (v, cab) => {
+      const t = keyTool(cab, "fold");
+      return t ? `on ${entryModel(t, v)}` : undefined;
+    } },
+  // spec 0001 revision 4: what goes, "Trailer" for the header trailer
+  detach: { control: "harvestDetach", caption: "Detach", lit: false, keepValue: true,
+    shown: (v, cab) => !!harvestDetachTarget(v, cab),
+    state: (v, cab) => {
+      const r = harvestRig(cab, v);
+      const t = r.header || r.towed;
+      return r.where === "trailer" ? "Trailer" : t ? entryModel(t, v) : "–";
+    },
+    note: (v, cab) => {
+      const model = combineModel(v, cab);
+      return model ? `Unhook from ${model}` : undefined;
+    },
+    title: (v, cab) => {
+      const t = harvestDetachTarget(v, cab);
+      return t?.canNow?.detach === false ? t.whyNot?.detach || "Can't detach now" : undefined;
     } },
 };
 
@@ -525,10 +589,22 @@ export function controlTiles(ids, store, send = sendCommand, look = {}) {
     if (!tile) throw new Error(`no tile "${id}"`);
     const def = CONTROLS[tile.control];
     const press = def.action ? pressOf(def, store, send) : undefined;
-    const ui = createControl({ label: tile.caption, icon: look.words ? undefined : tile.icon || def.icon }, press);
+    // pending after the ack until the game's state changes (Detach: the rig)
+    const settle = def.settle && {
+      ms: def.settle.ms, hint: def.settle.hint, quiet: def.settle.quiet, fail: def.settle.fail,
+      key: () => {
+        const v = controlledVehicle(store);
+        const cab = cabOf(store);
+        return def.settle?.key ? def.settle.key(v, cab) : String(def.read(v, cab));
+      },
+    };
+    const ui = createControl({ label: tile.caption, icon: look.words ? undefined : tile.icon || def.icon }, press, settle);
     ui.el.classList.add("control-tile");
     ui.el.dataset.tile = id;
-    return { tile, def, ui };
+    // the note under the caption (not on keys with words only)
+    const note = tile.note && !look.words ? h("small", { className: "control-note" }) : undefined;
+    if (note) ui.el.querySelector(".control-label")?.after(note);
+    return { tile, def, ui, note, press };
   });
   const el = h("div", { className: "control-tiles" }, ...items.map((i) => i.ui.el));
 
@@ -536,13 +612,29 @@ export function controlTiles(ids, store, send = sendCommand, look = {}) {
     const v = controlledVehicle(store);
     const cab = cabOf(store);
     let shown = 0;
-    for (const { tile, def, ui } of items) {
+    for (const { tile, def, ui, note, press } of items) {
       ui.el.hidden = tile.shown ? !tile.shown(v, cab) : false;
       if (!ui.el.hidden) shown += 1;
-      const on = def.read(v, cab);
+      // a state that isn't a button now: no read, no tap
+      const inert = tile.inert?.(v, cab);
+      const on = inert ? undefined : def.read(v, cab);
       const moving = on !== undefined && def.moving?.(v, cab) === true;
-      ui.setValue(on === undefined ? "–" : (look.words && tile.words ? tile.words : tile.state)(v, cab));
+      ui.setValue(inert ? (look.words ? inert.words ?? inert.value : inert.value)
+        : on === undefined && !tile.keepValue ? "–" : (look.words && tile.words ? tile.words : tile.state)(v, cab));
       ui.set(on === undefined ? "unavailable" : moving ? "pending" : on && tile.lit !== false ? "on" : "off");
+      if (inert) {
+        ui.el.dataset.inert = "true";
+        ui.el.setAttribute("aria-disabled", "true");
+      } else if (ui.el.dataset.inert) {
+        delete ui.el.dataset.inert;
+        if (press) ui.el.removeAttribute("aria-disabled");
+      }
+      if (note) {
+        const text = tile.note?.(v, cab) ?? "";
+        if (note.textContent !== text) note.textContent = text;
+      }
+      const why = tile.title?.(v, cab);
+      if (why) ui.el.title = why;
       if (look.wrong) ui.el.dataset.wrong = String(on !== undefined && look.wrong(ui.el.dataset.tile || "", v, cab));
     }
     el.dataset.count = String(shown);

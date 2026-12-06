@@ -1,6 +1,11 @@
 // @ts-check
-// The experimental theme's Harvester page (specs/0023): what a driver needs
-// while harvesting, each a shape read at arm's length. Top to bottom:
+// The experimental theme's Harvester page (specs/0023), and what New Holland
+// style's page (widgets/harvestCards.js, spec 0001 revision 4) shares with
+// it: the frame's numbers (harvestNow), the map (deckMap), the trailer's
+// reads (trailerPanel, trailerLine), the timeline (timelineOf,
+// drawTimelineMarks) and the readout's speed (harvestSpeed).
+// What a driver needs while harvesting, each a shape read at arm's length.
+// Top to bottom:
 // - the top row: the job, how it steers, the field, the contract (or the
 //   yield), and the map's view switch (Field, Auto, Close);
 // - the tank column (time to full, the call bug, the minute ticks), the
@@ -309,7 +314,7 @@ export function pipeLine(out, over, discharging) {
  * @param {string} id the tile's @param {any} v @param {any} cab
  */
 export function keyWrong(id, v, cab) {
-  const { head, header } = harvestRig(cab);
+  const { head, header } = harvestRig(cab, v);
   if (id === "pipe") {
     const over = /** @type {VehicleHarvest|undefined} */ (v?.harvest)?.pipe?.over === true;
     return pipeOutOf(cab) && !over && harvestJob(v, cab).state === "harvesting";
@@ -330,6 +335,34 @@ export const trailerIsFull = (fill) =>
   /** @type {any} */ (fill).maxReached === true || fillStop(fill) - fill.level < fill.capacity * 0.005;
 
 /**
+ * New Holland style's trailer card's fill line (spec 0001 revision 4, the
+ * Loader page's fill line standing up), in % of the trailer, bottom to
+ * top: what's in it (`mass`, a foot tick at each tankful), the next tank
+ * (`now`: a tankful, or what's in the tank while it empties into this
+ * trailer; `over` when it won't all fit under the stop), what's left after
+ * it in tanks (`rest`, when taller than 1.5 %) and the stop (the Trailer
+ * Fill Limit, else the top). A trailer at its stop has no next tank.
+ * @param {{fill: FillLevel, tank: {level: number, capacity: number}, flowing: boolean}} s
+ */
+export function trailerLine({ fill, tank, flowing }) {
+  const pc = (/** @type {number} */ litres) => (100 * litres) / fill.capacity;
+  const stopL = fillStop(fill);
+  const stop = Math.min(100, pc(stopL));
+  const mass = Math.max(0, Math.min(100, pc(fill.level)));
+  const share = pc(tank.capacity);
+  /** @type {number[]} */
+  const ticks = [];
+  if (share > 0) for (let k = share; k < mass - 2; k += share) ticks.push(k);
+  if (trailerIsFull(fill)) return { mass, ticks, stop, now: undefined, rest: undefined };
+  const nowL = flowing ? tank.level : tank.capacity;
+  const to = Math.min(stop, mass + pc(nowL));
+  const now = { from: mass, to, label: flowing ? "This tank" : "1 tank", over: fill.level + nowL > stopL + 1e-6 };
+  const restL = Math.max(0, stopL - fill.level - nowL);
+  const rest = stop - to > 1.5 && tank.capacity > 0 ? { from: to, to: stop, label: fmt(restL / tank.capacity, 1) } : undefined;
+  return { mass, ticks, stop, now, rest };
+}
+
+/**
  * The trailer panel: the trailer under the pipe, else the nearest; where it
  * is, its fill, one tankful on its scale, its room; the pipe; the others.
  * @param {{harvest: VehicleHarvest|undefined, names: (id: number|string) => {name?: string, x?: number, z?: number}|undefined,
@@ -342,7 +375,7 @@ export function trailerPanel({ harvest, names, tank, perMin, unloading, pipeOut,
   if (!all.length) {
     return { state: /** @type {const} */ ("none"), where: "None ≤ 300 m", name: "Call one now", pct: 0, bracket: undefined,
       room: { big: "0", unit: "trailers in reach", sub: `nothing that takes ${crop || "the crop"} within 300 m`, tone: "amber" },
-      pipe: line, also: [] };
+      pipe: line, also: [], fill: undefined };
   }
   const t = all.find((x) => x.underPipe) || all[0];
   const fill = /** @type {FillLevel} */ (trailerFill(t));
@@ -378,7 +411,7 @@ export function trailerPanel({ harvest, names, tank, perMin, unloading, pipeOut,
     const f = /** @type {FillLevel} */ (trailerFill(x));
     return { name: names(x.id)?.name || "Trailer", line: `${Math.round(x.distance)} m · ${f.level > 0 ? `${Math.round((100 * f.level) / f.capacity)} %` : "empty"}` };
   });
-  return { state, where, name: at?.name || "Trailer", pct, bracket, room, pipe: line, also };
+  return { state, where, name: at?.name || "Trailer", pct, bracket, room, pipe: line, also, fill };
 }
 
 /**
@@ -413,14 +446,18 @@ export function timelineOf({ call, callPassed, inReach, trailerFull = false, lan
 
 /**
  * The tab bar's speed on the Harvester page: the speed with the header's
- * limit in cyan ("7.2 ≤ 10"), amber over it.
+ * limit ("7.2 ≤ 10", amber over it), only while the header is on the
+ * front. Variants: the box (Experimental's readout, the limit in cyan) and
+ * `readout` (New Holland style's, spec 0001 revision 4).
  * @type {import("./widget.js").CreateWidget}
  */
 export function harvestSpeed(store, opts = {}) {
   const unit = h("small");
   const value = h("b", { className: "widget-value" });
   const limit = h("small", { className: "harvest-limit" });
-  const root = h("span", { className: "widget-box harvest-speed" }, unit, h("span", {}, value, limit));
+  const root = opts.variant === "readout"
+    ? h("span", { className: "widget-readout harvest-speed" }, value, unit, limit)
+    : h("span", { className: "widget-box harvest-speed" }, unit, h("span", {}, value, limit));
   root.title = "Speed";
   if (opts.id) root.id = opts.id;
   const render = () => {
@@ -428,7 +465,7 @@ export function harvestSpeed(store, opts = {}) {
     const units = unitsOf(store);
     unit.textContent = speedUnit(units);
     value.textContent = typeof v?.speed === "number" ? fmt(speedValue(v.speed, units), 1) : "–";
-    const { header } = harvestRig(cabOf(store));
+    const { header } = harvestRig(cabOf(store), v);
     const max = header ? /** @type {any} */ (implementById(v, header.id))?.speedLimit : undefined;
     const has = typeof max === "number" && max > 0;
     limit.textContent = has ? `≤ ${Math.round(speedValue(max, units))}` : "";
@@ -441,30 +478,140 @@ export function harvestSpeed(store, opts = {}) {
   return root;
 }
 
-// --- the page ---------------------------------------------------------------------------
+// --- the page's numbers, for both themes -------------------------------------------------
+
+/**
+ * What the Harvester page shows this frame, worked out once for both
+ * themes' pages (Experimental's deck, New Holland style's cards, spec 0001
+ * revision 4): the job, how it steers, the field and the contract (or the
+ * yield), the tank, the trailers, the timeline's marks and what the map
+ * draws. Undefined without a combine.
+ * @param {import("../store.js").Store} store
+ * @param {{rates: any, times: ReturnType<typeof createGpsTimes>, coverage: ReturnType<typeof coverageOf>,
+ *   est: ReturnType<typeof yieldOf>}} deps
+ */
+export function harvestNow(store, { rates, times, coverage, est }) {
+  const v = controlledVehicle(store);
+  const cab = cabOf(store);
+  if (!isHarvester(v) || !v) return undefined;
+  const units = unitsOf(store);
+  const harvest = /** @type {VehicleHarvest|undefined} */ (/** @type {any} */ (v).harvest);
+  const fill = /** @type {FillLevel|undefined} */ (fillsOf(/** @type {any} */ (v))[0]);
+  const job = harvestJob(v, cab);
+  const rigNow = harvestRig(cab, v);
+  // the minute's line while filling; the last few seconds while the pipe
+  // empties the tank (a whole tank in well under a minute)
+  const minuteRate = fill ? rates.rate(v.id, fill, 0) : undefined;
+  const recent = fill && rates.recent ? rates.recent(v.id, fill, 0) : undefined;
+  const range = fill && rates.range ? rates.range(v.id, fill, 0) : undefined;
+  const rising = !!fill && rates.rising?.(v.id, fill, 0) === true;
+  const discharging = harvest?.pipe?.discharging === true || rigNow.head?.discharging === true;
+  const emptying = typeof recent === "number" && recent < 0;
+  // unloading while crop leaves a tank that still has some
+  const unloading = !!fill && fill.level > 0 && (discharging || emptying);
+  // standing or ready: no time, no rate (only harvesting fills)
+  const harvesting = job.state === "harvesting";
+  const perMin = unloading ? (emptying ? recent : undefined)
+    : harvesting && typeof minuteRate === "number" && minuteRate > 0 ? minuteRate : undefined;
+  const pipeOut = pipeOutOf(cab);
+  const moving = (v.speed ?? 0) > MOVING_KMH;
+  const mps = (v.speed ?? 0) / 3.6;
+  const course = courseOf(store);
+  const rig = typeof v.x === "number" && typeof v.z === "number" ? { x: v.x, z: v.z, heading: v.heading } : undefined;
+  const outline = rig ? fieldAt(store, rig.x, rig.z) : undefined;
+  const boundary = course?.boundary?.length ? course.boundary : outline?.points;
+  const fieldId = outline?.id;
+  times.feed(course, v.speed);
+  const crop = typeof /** @type {any} */ (v).crop?.title === "string" ? /** @type {string} */ (/** @type {any} */ (v).crop.title) : fill?.fillTitle;
+
+  // how it steers: the AI worker, the course and the lane or round, none
+  const aiOn = cab?.aiActive === true || /** @type {any} */ (v).isAI === true;
+  /** @type {{kind: "ai"|"course"|"none", where: string, on: boolean}} */
+  let steer;
+  if (aiOn && cab?.steering?.mode !== "steeringAssist") steer = { kind: "ai", where: "AI worker", on: true };
+  else if (course) {
+    const counts = countsOf(course);
+    const on = counts.on;
+    steer = { kind: "course", on: cab?.steering?.state === "steering",
+      where: on?.kind === "round" ? `Round ${on.n}/${counts.rounds}` : on ? `Lane ${on.n}/${counts.lanes}` : `${counts.lanes} lanes` };
+  } else steer = { kind: "none", where: "No course", on: false };
+
+  // the field: with a course its progress and time left (spec 0021), else the trail's share
+  /** @type {{id: number|undefined, pct?: number, minutes?: number, share?: number}|undefined} */
+  let field;
+  if (course) {
+    const doneSet = new Set(course.done || []);
+    let total = 0, worked = 0;
+    const lane = fillOf(course, rig);
+    for (const s of course.segments) {
+      const len = lengthOf(s.pts);
+      total += len;
+      const st = stateOf(course, doneSet, s);
+      if (st === "done") worked += len;
+      else if (st === "current") worked += len * (lane?.t ?? 0);
+    }
+    field = { id: fieldId, pct: total > 0 ? Math.round((100 * worked) / total) : undefined, minutes: times.minutesLeft(course, lane?.t ?? 0) };
+  } else if (fieldId !== undefined) field = { id: fieldId, share: coverage.percent(fieldId) };
+
+  // the contract on this field (litres), else the yield and the throughput
+  const deal = fieldId !== undefined ? onField(contractsOf(store), fieldId).find((c) => typeof c.expectedLiters === "number") : undefined;
+  const contract = deal ? { dep: (deal.depositedLiters || 0) / 1000, exp: /** @type {number} */ (deal.expectedLiters) / 1000,
+    minutes: typeof deal.minutesLeft === "number" ? Math.max(0, Math.round(deal.minutesLeft)) : undefined } : undefined;
+  const [yieldNow, tph] = combineStats(v, minuteRate, est.get(), units, rising);
+
+  // the tank
+  const tankState = fill ? grainTankState(fill, perMin) : undefined;
+  const call = fill ? callPoint(fill, perMin) : undefined;
+  const toFull = fill && !unloading ? timeToFull(fill, perMin) : undefined;
+  const toEmpty = fill && unloading ? timeToEmpty(fill, perMin) : undefined;
+  const pct = fill ? Math.max(0, Math.min(100, (100 * fill.level) / fill.capacity)) : 0;
+  const warn = !unloading && !!tankState?.call;
+
+  // the trailers
+  const vehicles = store.get("vehicles")?.vehicles || [];
+  const names = (/** @type {number|string} */ id) => vehicles.find((/** @type {any} */ x) => x.id === id);
+  const panel = trailerPanel({ harvest, names, tank: fill, perMin, unloading, pipeOut, crop: crop?.toLowerCase(), boundary });
+
+  // the path ahead and the timeline's marks along it
+  const filling = !unloading && typeof perMin === "number" && perMin > 0;
+  const path = course && rig ? pathAhead(course, rig) : undefined;
+  const edge = !course && rig && boundary ? edgeAhead(boundary, rig) : undefined;
+  const inReach = !!harvest?.trailers?.length;
+  const best = harvest?.trailers?.find((t) => t.underPipe) || harvest?.trailers?.[0];
+  const bestFill = best ? trailerFill(best) : undefined;
+  const r = bestFill && fill ? roomOf(bestFill, fill, perMin) : undefined;
+  const trailerFull = !!bestFill && trailerIsFull(bestFill);
+  // the trailer's room on the timeline: to Empty while unloading, else as long as the crop takes to fill it
+  /** @type {{seconds: number, unloading: boolean, fits?: boolean, spare?: number, minutes?: number}|undefined} */
+  let room;
+  if (r && unloading && fill && bestFill) {
+    const f = fitsTank(bestFill, fill);
+    room = toEmpty !== undefined ? { seconds: toEmpty, unloading: true, fits: f.fits, spare: f.spare } : undefined;
+  } else if (r?.minutes !== undefined && !trailerFull) {
+    room = { seconds: r.minutes * 60, unloading: false, minutes: r.minutes };
+  }
+  const marks = {
+    call: filling ? call?.seconds : undefined, callPassed: harvesting && !unloading && call?.seconds === 0, inReach, trailerFull,
+    laneEnd: path?.laneEnd !== undefined && moving ? path.laneEnd / mps : undefined,
+    edge: edge !== undefined && moving ? edge / mps : undefined,
+    full: toFull, band: filling && fill ? fullBand(fill, range) : undefined, empty: toEmpty,
+  };
+  // the map's working width: the course's, else the header's on the front
+  const laneW = course ? widthOf(course)
+    : /** @type {any} */ (implementById(v, rigNow.header?.id))?.workWidth || 6;
+  return { v, cab, units, harvest, fill, job, rigNow, perMin, rising, discharging, unloading, harvesting, pipeOut, moving, mps,
+    course, rig, boundary, fieldId, crop, steer, field, contract, yieldNow, tph, tankState, call, toFull, toEmpty, pct, warn,
+    panel, filling, path, edge, inReach, room, marks, laneW };
+}
+/** @typedef {NonNullable<ReturnType<typeof harvestNow>>} HarvestNow */
+
+// --- the map, for both themes -----------------------------------------------------------
 
 /** @param {string} tag @param {Record<string, string|number>} [attrs] */
 function svg(tag, attrs = {}) {
   const el = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
   return el;
-}
-
-/** A box of the top row: a bold label and a value. @param {string} id */
-function topBox(id) {
-  const label = h("b");
-  const value = h("span");
-  const el = h("div", { className: "hd-top-box" }, label, value);
-  el.dataset.box = id;
-  return {
-    el,
-    /** @param {string} l @param {string} val @param {string} [tone] */
-    set(l, val, tone = "") {
-      if (label.textContent !== l) label.textContent = l;
-      if (value.textContent !== val) value.textContent = val;
-      el.dataset.tone = tone;
-    },
-  };
 }
 
 /** A diamond at (x, y), half-width r. */
@@ -503,38 +650,31 @@ function rigMarkup({ gs, hw, tox, pipe, home, pct }) {
 }
 
 /** The observed box size, 0 × 0 while the page is hidden. @param {Element} el @param {(w: number, h: number) => void} cb */
-const observeSize = (el, cb) => new ResizeObserver((entries) => {
+export const observeSize = (el, cb) => new ResizeObserver((entries) => {
   const box = entries[entries.length - 1].contentRect;
   cb(box.width, box.height);
 }).observe(el);
 
 /**
- * The Harvester page. Besides the widget options it takes, for the tests:
- * `rates` (the tank's rate), `send`, `storage` (the view choice),
- * `watchSize` (the map's and the timeline's boxes), `now` (ms),
- * `coverage` (the trail) and `times` (the field's time left).
- * @type {import("./widget.js").CreateWidget}
+ * The page's map (spec 0023's), for both themes: the field turned lanes
+ * across, the crop, the stubble, the rounds, the combine, the trailer's
+ * home spot, the path ahead, Full and the call level, pins at the edge;
+ * the ruler in Close. Its parts go where each theme puts them: `body` (the
+ * map), `view` (the Field / Auto / Close switch), `tag` ("Auto · Field"),
+ * `orient` ("Lanes across") and `scale` (the scale bar). The view choice is
+ * kept in the browser, shared by both themes. It watches the body's size
+ * before the page watches anything else (the tests count on the order).
+ * @param {{watchSize: (el: Element, cb: (w: number, h: number) => void) => void, storage: KeptChoices, now: () => number,
+ *   coverage: ReturnType<typeof coverageOf>, redraw: () => void}} o
  */
-export function harvestDeck(store, opts = {}) {
-  const more = /** @type {{rates?: any, send?: any, storage?: KeptChoices, watchSize?: (el: Element, cb: (w: number, h: number) => void) => void,
-    now?: () => number, coverage?: ReturnType<typeof coverageOf>, times?: ReturnType<typeof createGpsTimes>}} */ (/** @type {any} */ (opts));
-  const rates = more.rates || ratesOf(store);
-  const send = more.send || sendCommand;
-  const storage = more.storage || BROWSER;
-  const watchSize = more.watchSize || observeSize;
-  const now = more.now || (() => performance.now());
-  const coverage = more.coverage || coverageOf(store);
-  const times = more.times || createGpsTimes();
-  const est = yieldOf(store);
-
-  // the top row
-  const job = topBox("job"), steer = topBox("steer"), field = topBox("field"), deal = topBox("contract");
+export function deckMap({ watchSize, storage, now, coverage, redraw }) {
   let viewMode = /** @type {ViewMode} */ (VIEWS.find((v) => v === storage.getItem(VIEW_KEY)) || "auto");
   /** @type {Record<string, HTMLButtonElement>} */
   const viewKeys = {};
   const viewEl = h("div", { className: "hd-view" });
   viewEl.setAttribute("role", "group");
   viewEl.setAttribute("aria-label", "Map view");
+  const pressed = () => { for (const [id, b] of Object.entries(viewKeys)) b.setAttribute("aria-pressed", String(id === viewMode)); };
   for (const [v, label] of [["field", "Field"], ["auto", "Auto"], ["close", "Close"]]) {
     const b = /** @type {HTMLButtonElement} */ (h("button", { className: "hd-view-key", text: label }));
     b.type = "button";
@@ -543,41 +683,19 @@ export function harvestDeck(store, opts = {}) {
       if (viewMode === v) return;
       viewMode = /** @type {ViewMode} */ (v);
       storage.setItem(VIEW_KEY, v);
-      render();
+      pressed();
+      redraw();
     });
     viewKeys[v] = b;
     viewEl.append(b);
   }
-  const top = h("div", { className: "hd-top" }, job.el, steer.el, field.el, deal.el, viewEl);
+  pressed();
 
-  // the tank column: the tape, its scale, the call bug, the minute ticks, the readout
-  const tankFill = h("div", { className: "hd-tank-fill" });
-  const tankSurface = h("div", { className: "hd-tank-surface" });
-  const tankScale = h("div", { className: "hd-scale" });
-  for (let p = 10; p < 100; p += 10) {
-    const tick = h("i", { className: p % 50 ? "" : "hd-scale-major" });
-    tick.style.bottom = `${p}%`;
-    tankScale.append(tick);
-  }
-  const callBug = h("div", { className: "hd-call" }, h("i"), h("span", { text: "Call" }));
-  const ticksEl = h("div", { className: "hd-ticks" });
-  const endWord = h("div", { className: "hd-tank-end" });
-  const tankLabel = h("span", { className: "hd-tank-label" });
-  const tankTime = h("span", { className: "hd-tank-time" });
-  const tankDetail = h("span", { className: "hd-tank-detail" });
-  const tankRate = h("span", { className: "hd-tank-rate" });
-  const tankReadout = h("div", { className: "hd-tank-readout" }, tankLabel, tankTime,
-    h("span", { className: "hd-tank-lines" }, tankDetail, tankRate));
-  const tank = h("section", { className: "hd-tank" }, tankFill, tankScale, ticksEl, callBug, endWord, tankSurface, tankReadout);
-  tank.setAttribute("aria-label", "Grain tank");
-
-  // the map: its frame strip, the SVG, the ruler
   const tag = h("b", { className: "hd-tag" });
   const scaleBar = h("i");
   const scaleText = h("span");
+  const scale = h("span", { className: "hd-scale-bar" }, scaleText, scaleBar);
   const orient = h("span", { className: "hd-orient" });
-  const frameStrip = h("div", { className: "hd-strip" }, tag,
-    h("span", { className: "hd-scale-bar" }, scaleText, scaleBar), orient);
   const map = svg("svg", { class: "hd-map", "aria-hidden": "true" });
   const clipId = `hd-field-${Math.random().toString(36).slice(2, 8)}`;
   const defs = svg("defs");
@@ -602,67 +720,12 @@ export function harvestDeck(store, opts = {}) {
   const rigEl = svg("g", { class: "hd-rig" });
   map.append(defs, world, marksEl, rigEl);
   const ruler = h("div", { className: "hd-ruler", hidden: true });
-  const mapBody = h("div", { className: "hd-map-body" }, map, ruler);
-  const mapBox = h("section", { className: "hd-map-box" }, frameStrip, mapBody);
-  mapBox.setAttribute("aria-label", "Map");
+  const body = h("div", { className: "hd-map-body" }, map, ruler);
 
-  // the trailer panel
-  const trlWhere = h("span", { className: "hd-trl-where" });
-  const trlName = h("div", { className: "hd-trl-name" });
-  const trlFill = h("div", { className: "hd-tape-fill" });
-  const trlLevel = h("div", { className: "hd-tape-level" });
-  const trlBracket = h("div", { className: "hd-bracket" }, h("span"));
-  const trlRest = h("div", { className: "hd-bracket-rest" });
-  const trlScale = h("div", { className: "hd-scale" });
-  for (let p = 10; p < 100; p += 10) {
-    const tick = h("i", { className: p % 50 ? "" : "hd-scale-major" });
-    tick.style.bottom = `${p}%`;
-    trlScale.append(tick);
-  }
-  const tape = h("div", { className: "hd-tape" }, trlFill, trlScale, trlLevel);
-  const roomBig = h("span", { className: "hd-room-big" });
-  const roomUnit = h("span", { className: "hd-room-unit" });
-  const roomSub = h("span", { className: "hd-room-sub" });
-  const room = h("div", { className: "hd-room" }, roomBig, roomUnit, roomSub);
-  const trlPipe = h("div", { className: "hd-trl-pipe" });
-  const alsoList = h("div", { className: "hd-also-list" });
-  const also = h("div", { className: "hd-also" }, h("div", { className: "hd-also-head", text: "Also in reach" }), alsoList);
-  const trailer = h("section", { className: "hd-trailer" },
-    h("div", { className: "hd-trl-head" }, h("b", { text: "Trlr" }), trlWhere), trlName,
-    h("div", { className: "hd-trl-body" }, h("div", { className: "hd-tape-wrap" }, tape, trlBracket, trlRest), room),
-    trlPipe, also);
-  trailer.setAttribute("aria-label", "Trailer");
-
-  // the timeline
-  const axis = h("div", { className: "hd-axis" });
-  for (const t of TIMELINE_TICKS) {
-    const tick = h("span", { className: "hd-axis-tick", text: t === 0 ? "Now" : t === TIMELINE_S ? "12 min" : String(t / 60) });
-    tick.style.left = `${100 * timelineAt(t)}%`;
-    axis.append(tick);
-  }
-  const lineMarks = h("div", { className: "hd-line-marks" });
-  axis.append(h("div", { className: "hd-line" }), lineMarks);
-  const timeline = h("section", { className: "hd-timeline" },
-    h("div", { className: "hd-timeline-head" }, h("b", { text: "Next" }), h("b", { text: "12 min" })), axis);
-  timeline.setAttribute("aria-label", "The next 12 minutes");
-
-  // the machine's keys
-  const keys = controlTiles(["thresher", "header", "pipe", "fold", "straw"], store, send, { words: true, wrong: keyWrong });
-  keys.classList.add("hd-keys");
-
-  const body = h("div", { className: "hd-body" }, tank, mapBox, trailer);
-  const root = h("section", { className: "harvest-deck" }, top, body, timeline, keys);
-  root.setAttribute("aria-label", "Harvester");
-  if (opts.id) root.id = opts.id;
-
-  // --- sizes, views ------------------------------------------------------------------
-  let mapW = 0, mapH = 0, axisW = 0, tankH = 0;
-  watchSize(mapBody, (w, hgt) => { mapW = w; mapH = hgt; render(); });
-  watchSize(axis, (w) => { axisW = w; render(); });
-  watchSize(tank, (_w, hgt) => { tankH = hgt; render(); });
+  let mapW = 0, mapH = 0;
+  watchSize(body, (w, hgt) => { mapW = w; mapH = hgt; redraw(); });
   const auto = createDeckAuto();
-  /** what's on screen: the view and its key, the world drawn, which way you drive */
-  let shownView = /** @type {DeckView|undefined} */ (undefined);
+  /** what's on screen: the view's key, the world drawn, which way you drive */
   let shownKey = "";
   let worldKey = "";
   let side = /** @type {1|-1} */ (1);
@@ -743,180 +806,15 @@ export function harvestDeck(store, opts = {}) {
       glideTimer = setTimeout(() => map.classList.remove("hd-glide"), GLIDE_MS);
     }
     shownKey = key;
-    shownView = view;
     world.style.transform = viewMatrix(view);
   }
 
-  function render() {
-    const v = controlledVehicle(store);
-    const cab = cabOf(store);
-    root.dataset.empty = String(!isHarvester(v));
-    if (!isHarvester(v) || !v) return;
-    const units = unitsOf(store);
-    const harvest = /** @type {VehicleHarvest|undefined} */ (/** @type {any} */ (v).harvest);
-    const fill = /** @type {FillLevel|undefined} */ (fillsOf(/** @type {any} */ (v))[0]);
-    const jobNow = harvestJob(v, cab);
-    // the minute's line while filling; the last few seconds while the pipe
-    // empties the tank (a whole tank in well under a minute)
-    const minuteRate = fill ? rates.rate(v.id, fill, 0) : undefined;
-    const recent = fill && rates.recent ? rates.recent(v.id, fill, 0) : undefined;
-    const range = fill && rates.range ? rates.range(v.id, fill, 0) : undefined;
-    const rising = !!fill && rates.rising?.(v.id, fill, 0) === true;
-    const discharging = harvest?.pipe?.discharging === true || harvestRig(cab).head?.discharging === true;
-    const emptying = typeof recent === "number" && recent < 0;
-    // unloading while crop leaves a tank that still has some
-    const unloading = !!fill && fill.level > 0 && (discharging || emptying);
-    // standing or ready: no time, no rate (only harvesting fills)
-    const harvesting = jobNow.state === "harvesting";
-    const perMin = unloading ? (emptying ? recent : undefined)
-      : harvesting && typeof minuteRate === "number" && minuteRate > 0 ? minuteRate : undefined;
-    const pipeOut = pipeOutOf(cab);
-    const moving = (v.speed ?? 0) > MOVING_KMH;
-    const mps = (v.speed ?? 0) / 3.6;
-    const course = courseOf(store);
-    const rig = typeof v.x === "number" && typeof v.z === "number" ? { x: v.x, z: v.z, heading: v.heading } : undefined;
-    const outline = rig ? fieldAt(store, rig.x, rig.z) : undefined;
-    const boundary = course?.boundary?.length ? course.boundary : outline?.points;
-    const fieldId = outline?.id;
-    times.feed(course, v.speed);
-
-    // the top row
-    const crop = typeof /** @type {any} */ (v).crop?.title === "string" ? /** @type {any} */ (v).crop.title : fill?.fillTitle;
-    if (discharging) job.set("Unload", "", "green");
-    else if (jobNow.state === "harvesting") job.set("Harv", crop || "", "green");
-    else job.set(jobNow.state === "ready" ? "Ready" : "Standing", "");
-    const aiOn = cab?.aiActive === true || /** @type {any} */ (v).isAI === true;
-    if (aiOn && cab?.steering?.mode !== "steeringAssist") steer.set("AI worker", "", "green");
-    else if (course) {
-      const counts = countsOf(course);
-      const on = counts.on;
-      const where = on?.kind === "round" ? `Round ${on.n}/${counts.rounds}` : on ? `Lane ${on.n}/${counts.lanes}` : `${counts.lanes} lanes`;
-      steer.set("SA", where, cab?.steering?.state === "steering" ? "green" : "");
-    } else steer.set("No course", "");
-    if (course) {
-      const doneSet = new Set(course.done || []);
-      let total = 0, worked = 0;
-      const lane = fillOf(course, rig);
-      for (const s of course.segments) {
-        const len = lengthOf(s.pts);
-        total += len;
-        const st = stateOf(course, doneSet, s);
-        if (st === "done") worked += len;
-        else if (st === "current") worked += len * (lane?.t ?? 0);
-      }
-      const left = times.minutesLeft(course, lane?.t ?? 0);
-      const pct = total > 0 ? `${Math.round((100 * worked) / total)} %` : "";
-      field.set(fieldId !== undefined ? `Fld ${fieldId}` : "Field", left !== undefined ? `${pct} · ${Math.round(left)} min` : pct);
-    } else if (fieldId !== undefined) {
-      const share = coverage.percent(fieldId);
-      field.set(`Fld ${fieldId}`, share !== undefined ? `≈ ${Math.round(share)} %` : "");
-    } else field.set("No field", "");
-    const contract = fieldId !== undefined ? onField(contractsOf(store), fieldId).find((c) => typeof c.expectedLiters === "number") : undefined;
-    if (contract) {
-      const dep = (contract.depositedLiters || 0) / 1000, exp = /** @type {number} */ (contract.expectedLiters) / 1000;
-      const m = typeof contract.minutesLeft === "number" ? Math.max(0, Math.round(contract.minutesLeft)) : undefined;
-      deal.set("Ctr", `${fmt(dep, 1)}/${fmt(exp, exp < 10 ? 1 : 0)} kL${m !== undefined ? ` · ${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : ""}`, "cyan");
-    } else {
-      const [y, tph] = combineStats(v, minuteRate, est.get(), units, rising);
-      deal.set("Yield", `${y.value} ${y.unit} · ${tph.value} t/h`);
-    }
-    for (const [id, b] of Object.entries(viewKeys)) b.setAttribute("aria-pressed", String(id === viewMode));
-
-    // the tank column
-    const tankState = fill ? grainTankState(fill, perMin) : undefined;
-    const call = fill ? callPoint(fill, perMin) : undefined;
-    const toFull = fill && !unloading ? timeToFull(fill, perMin) : undefined;
-    const toEmpty = fill && unloading ? timeToEmpty(fill, perMin) : undefined;
-    const pct = fill ? Math.max(0, Math.min(100, (100 * fill.level) / fill.capacity)) : 0;
-    const warn = !unloading && !!tankState?.call;
-    tank.dataset.mode = unloading ? "empty" : "full";
-    tank.dataset.warn = String(warn);
-    tankFill.style.height = `${pct}%`;
-    tankSurface.style.bottom = `${pct}%`;
-    tankReadout.style.setProperty("--level", `${pct}`);
-    tankLabel.textContent = unloading ? "Time to empty" : "Time to full";
-    tankTime.textContent = toFull !== undefined ? clockText(toFull) : toEmpty !== undefined ? clockText(toEmpty) : "–";
-    // "12:05" is a character longer than "4:53": a size smaller to fit the column
-    tankTime.dataset.long = String((tankTime.textContent || "").length > 4);
-    tankDetail.textContent = fill ? `${Math.round(pct)} % · ${litresText(fill.level)}` : "–";
-    tankRate.textContent = typeof perMin === "number" ? `${perMin > 0 ? "+" : "−"}${litresText(Math.abs(perMin))}/min`
-      : (harvesting && rising) || (unloading && discharging) ? "measuring…" : "";
-    callBug.hidden = unloading || !call;
-    if (call) callBug.style.bottom = `${call.pct}%`;
-    callBug.dataset.near = String(!!call && Math.abs(call.pct - pct) < 4);
-    const ticks = fill && (toFull !== undefined || toEmpty !== undefined) ? minuteTicks(fill, perMin) : [];
-    // labelled every `step` minutes so they stay apart, none against FULL or EMPTY
-    const step = tankH && fill && perMin ? tickStep((Math.abs(perMin) / fill.capacity) * tankH) : 1;
-    const clear = (/** @type {number} */ p) => (tankH ? (unloading ? p : 100 - p) * tankH / 100 >= TICK_END_PX : unloading ? p > 4 : p < 96);
-    ticksEl.replaceChildren(...ticks.filter((t) => !!step && t.min % step === 0 && clear(t.pct) && (unloading || t.pct > pct + 3)).map((t) => {
-      const el = h("span", { text: `${t.min} min` });
-      el.style.bottom = `${t.pct}%`;
-      return el;
-    }));
-    endWord.textContent = unloading ? "Empty" : "Full";
-
-    // the trailers
-    const vehicles = store.get("vehicles")?.vehicles || [];
-    const names = (/** @type {number|string} */ id) => vehicles.find((/** @type {any} */ x) => x.id === id);
-    const panel = trailerPanel({ harvest, names, tank: fill, perMin, unloading, pipeOut, crop: crop?.toLowerCase(), boundary });
-    trailer.dataset.state = panel.state;
-    trlWhere.textContent = panel.where;
-    trlName.textContent = panel.name;
-    trlFill.style.height = `${panel.pct}%`;
-    trlLevel.style.top = `${100 - panel.pct}%`;
-    trlLevel.dataset.low = String(panel.pct < 12);
-    trlLevel.textContent = panel.state === "none" ? "" : String(Math.round(panel.pct));
-    trlBracket.hidden = !panel.bracket;
-    trlRest.hidden = !panel.bracket || panel.bracket.to >= 99;
-    if (panel.bracket) {
-      trlBracket.style.bottom = `${panel.bracket.from}%`;
-      trlBracket.style.height = `${panel.bracket.to - panel.bracket.from}%`;
-      // too short for its label beside it: the label goes under it
-      trlBracket.dataset.short = String(panel.bracket.to - panel.bracket.from < 12);
-      /** @type {HTMLElement} */ (trlBracket.firstElementChild).textContent = panel.bracket.label;
-      trlRest.style.bottom = `${panel.bracket.to}%`;
-      trlRest.style.height = `${100 - panel.bracket.to}%`;
-    }
-    roomBig.textContent = panel.room.big;
-    roomUnit.textContent = panel.room.unit;
-    roomSub.textContent = panel.room.sub;
-    room.dataset.tone = panel.room.tone;
-    trlPipe.textContent = panel.pipe.text;
-    trlPipe.dataset.tone = panel.pipe.tone;
-    also.hidden = !panel.also.length;
-    alsoList.replaceChildren(...panel.also.map((a) => h("div", { className: "hd-also-row" }, h("b", { text: a.name }), h("span", { text: a.line }))));
-
-    // the path ahead and the marks along it
-    const filling = !unloading && typeof perMin === "number" && perMin > 0;
-    const path = course && rig ? pathAhead(course, rig) : undefined;
-    const edge = !course && rig && boundary ? edgeAhead(boundary, rig) : undefined;
-    const inReach = !!harvest?.trailers?.length;
-    const best = harvest?.trailers?.find((t) => t.underPipe) || harvest?.trailers?.[0];
-    const bestFill = best ? trailerFill(best) : undefined;
-    const r = bestFill && fill ? roomOf(bestFill, fill, perMin) : undefined;
-    const trailerFull = !!bestFill && trailerIsFull(bestFill);
-    let roomBar;
-    if (r && unloading && fill && bestFill) {
-      const f = fitsTank(bestFill, fill);
-      roomBar = toEmpty !== undefined ? { seconds: toEmpty, label: f.fits ? `After this tank · room for ${fmt(f.spare, 1)} more` : "Trailer full first" } : undefined;
-    } else if (r?.minutes !== undefined && !trailerFull) {
-      roomBar = { seconds: r.minutes * 60, label: `Trlr room · ${Math.round(r.minutes)} min of crop` };
-    }
-    const tl = timelineOf({
-      call: filling ? call?.seconds : undefined, callPassed: harvesting && !unloading && call?.seconds === 0, inReach, trailerFull,
-      laneEnd: path?.laneEnd !== undefined && moving ? path.laneEnd / mps : undefined,
-      edge: edge !== undefined && moving ? edge / mps : undefined,
-      full: toFull, band: filling && fill ? fullBand(fill, range) : undefined, empty: toEmpty,
-      room: roomBar,
-    });
-    drawTimeline(tl);
-
-    // the map
+  /** Draw this frame. @param {HarvestNow} m */
+  function draw(m) {
+    const { course, rig, boundary, fieldId, harvest, pipeOut, discharging, moving, mps, filling, path, edge, call, toFull, inReach, laneW } = m;
     if (!mapW || !mapH || !boundary || boundary.length < 6) return;
     const aKey = course ? `c${course.key}` : `f${fieldId}`;
     if (aKey !== angleKey) { angleKey = aKey; angle = course ? lanesAngle(course) : 0; }
-    const laneW = course ? widthOf(course)
-      : /** @type {any} */ (implementById(v, harvestRig(cab).header?.id))?.workWidth || 6;
     const whole = fieldView(boundary, angle, mapW, mapH);
     const lanePx = laneW * whole.k;
     const s = rig ? sideOf(rig, angle) : undefined;
@@ -929,7 +827,7 @@ export function harvestDeck(store, opts = {}) {
     drawWorld(course, boundary, fieldId);
     tag.textContent = viewMode === "auto" ? `Auto · ${close ? "Close" : "Field"}` : close ? "Close" : "Field";
     orient.textContent = course ? "Lanes across" : "North up";
-    const metres = SCALES.find((m) => m * view.k >= 50) || SCALES[SCALES.length - 1];
+    const metres = SCALES.find((x) => x * view.k >= 50) || SCALES[SCALES.length - 1];
     scaleBar.style.width = `${Math.round(metres * view.k)}px`;
     scaleText.textContent = `${metres} m`;
     // the lane you're on, worked behind you
@@ -964,9 +862,9 @@ export function harvestDeck(store, opts = {}) {
       line = [rig.x, rig.z, rig.x + Math.sin(hd) * edge, rig.z - Math.cos(hd) * edge];
     }
     pathEl.setAttribute("points", pointsAttr(line));
-    /** a bar across the line at `m` metres along it */
-    const barAt = (/** @type {number} */ m, /** @type {string} */ cls, /** @type {number} */ half) => {
-      const p = pointAlong(line, m), q = pointAlong(line, m + 1) || pointAlong(line, Math.max(0, m - 1));
+    /** a bar across the line at `at` metres along it */
+    const barAt = (/** @type {number} */ at, /** @type {string} */ cls, /** @type {number} */ half) => {
+      const p = pointAlong(line, at), q = pointAlong(line, at + 1) || pointAlong(line, Math.max(0, at - 1));
       if (!p || !q) return "";
       const [x, y] = toScreen(view, p[0], p[1]), [x2, y2] = toScreen(view, q[0], q[1]);
       const l = Math.hypot(x2 - x, y2 - y) || 1, nx = -(y2 - y) / l, ny = (x2 - x) / l;
@@ -1015,51 +913,290 @@ export function harvestDeck(store, opts = {}) {
     }
   }
 
-  /** @param {ReturnType<typeof timelineOf>} tl */
-  function drawTimeline(tl) {
-    const xs = tl.marks.map((m) => timelineAt(m.seconds) * axisW);
-    const sides = labelSides(tl.marks.map((m, i) => ({ x: xs[i], w: m.label.length * LABEL_CHAR_PX })), axisW, 10, 3 * LABEL_CHAR_PX);
-    /** @type {HTMLElement[]} */
-    const els = [];
-    /** @type {HTMLElement|undefined} the last label shown: a joined one's words follow it */
-    let shown;
-    tl.marks.forEach((m, i) => {
-      if (m.band) {
-        const band = h("i", { className: "hd-band" });
-        band.style.left = `${100 * timelineAt(m.band[0])}%`;
-        band.style.width = `${100 * (timelineAt(m.band[1]) - timelineAt(m.band[0]))}%`;
-        els.push(band);
-      }
-      const joined = sides[i] === "joined" && !!shown;
-      const words = h("b", { text: joined ? "" : m.label });
-      if (joined && shown) {
-        // in its own colour, after the label before
-        const more = h("span", { text: ` · ${m.label}` });
-        more.dataset.tone = m.tone;
-        shown.append(more);
-      } else shown = words;
-      const el = h("span", { className: "hd-mark" }, h("i"), words);
-      el.dataset.mark = m.id;
-      el.dataset.kind = m.kind;
-      el.dataset.tone = m.tone;
-      el.dataset.side = sides[i];
-      el.style.left = `${100 * timelineAt(m.seconds)}%`;
-      els.push(el);
-    });
-    if (tl.bar) {
-      const bar = h("span", { className: "hd-room-bar" }, h("i"), h("b", { text: tl.bar.label }));
-      bar.dataset.tone = tl.bar.tone;
-      bar.dataset.dashed = String(tl.bar.dashed);
-      bar.dataset.arrow = String(tl.bar.arrow);
-      bar.style.width = `${100 * timelineAt(tl.bar.to ?? 0)}%`;
-      els.push(bar);
+  return { body, view: viewEl, tag, orient, scale, draw };
+}
+
+// --- the timeline, for both themes ----------------------------------------------------------
+
+/**
+ * The timeline's marks on its axis (`axisW` px): each mark with its label
+ * (on its left when it would reach the next, else joined after the one
+ * before in its own colour), the band around Full, the trailer's room bar
+ * and "harvest stops".
+ * @param {HTMLElement} lineMarks @param {ReturnType<typeof timelineOf>} tl @param {number} axisW
+ * @param {number} [charPx] a label's character, px
+ */
+export function drawTimelineMarks(lineMarks, tl, axisW, charPx = LABEL_CHAR_PX) {
+  const xs = tl.marks.map((m) => timelineAt(m.seconds) * axisW);
+  const sides = labelSides(tl.marks.map((m, i) => ({ x: xs[i], w: m.label.length * charPx })), axisW, 10, 3 * charPx);
+  /** @type {HTMLElement[]} */
+  const els = [];
+  /** @type {HTMLElement|undefined} the last label shown: a joined one's words follow it */
+  let shown;
+  tl.marks.forEach((m, i) => {
+    if (m.band) {
+      const band = h("i", { className: "hd-band" });
+      band.style.left = `${100 * timelineAt(m.band[0])}%`;
+      band.style.width = `${100 * (timelineAt(m.band[1]) - timelineAt(m.band[0]))}%`;
+      els.push(band);
     }
-    if (tl.stops) {
-      const stop = h("span", { className: "hd-stops" }, h("i"), h("b", { text: tl.stops.label }));
-      stop.style.left = `${100 * timelineAt(tl.stops.from)}%`;
-      els.push(stop);
+    const joined = sides[i] === "joined" && !!shown;
+    const words = h("b", { text: joined ? "" : m.label });
+    if (joined && shown) {
+      // in its own colour, after the label before
+      const more = h("span", { text: ` · ${m.label}` });
+      more.dataset.tone = m.tone;
+      shown.append(more);
+    } else shown = words;
+    const el = h("span", { className: "hd-mark" }, h("i"), words);
+    el.dataset.mark = m.id;
+    el.dataset.kind = m.kind;
+    el.dataset.tone = m.tone;
+    el.dataset.side = sides[i];
+    el.style.left = `${100 * timelineAt(m.seconds)}%`;
+    els.push(el);
+  });
+  if (tl.bar) {
+    const bar = h("span", { className: "hd-room-bar" }, h("i"), h("b", { text: tl.bar.label }));
+    bar.dataset.tone = tl.bar.tone;
+    bar.dataset.dashed = String(tl.bar.dashed);
+    bar.dataset.arrow = String(tl.bar.arrow);
+    bar.style.width = `${100 * timelineAt(tl.bar.to ?? 0)}%`;
+    els.push(bar);
+  }
+  if (tl.stops) {
+    const stop = h("span", { className: "hd-stops" }, h("i"), h("b", { text: tl.stops.label }));
+    stop.style.left = `${100 * timelineAt(tl.stops.from)}%`;
+    els.push(stop);
+  }
+  lineMarks.replaceChildren(...els);
+}
+
+/** The timeline's axis: its ticks (Now, 1, 2, 3, 5, 8, 12 min), the line and the marks' layer. */
+export function timelineAxis() {
+  const axis = h("div", { className: "hd-axis" });
+  for (const t of TIMELINE_TICKS) {
+    const tick = h("span", { className: "hd-axis-tick", text: t === 0 ? "Now" : t === TIMELINE_S ? "12 min" : String(t / 60) });
+    tick.style.left = `${100 * timelineAt(t)}%`;
+    axis.append(tick);
+  }
+  const lineMarks = h("div", { className: "hd-line-marks" });
+  axis.append(h("div", { className: "hd-line" }), lineMarks);
+  return { axis, lineMarks };
+}
+
+// --- Experimental's page ------------------------------------------------------------------
+
+/** A box of the top row: a bold label and a value. @param {string} id */
+function topBox(id) {
+  const label = h("b");
+  const value = h("span");
+  const el = h("div", { className: "hd-top-box" }, label, value);
+  el.dataset.box = id;
+  return {
+    el,
+    /** @param {string} l @param {string} val @param {string} [tone] */
+    set(l, val, tone = "") {
+      if (label.textContent !== l) label.textContent = l;
+      if (value.textContent !== val) value.textContent = val;
+      el.dataset.tone = tone;
+    },
+  };
+}
+
+/**
+ * The page's widget options, for the tests: `rates` (the tank's rate),
+ * `send`, `storage` (the view choice), `watchSize` (the map's and the
+ * timeline's boxes), `now` (ms), `coverage` (the trail) and `times` (the
+ * field's time left).
+ * @typedef {{rates?: any, send?: any, storage?: KeptChoices, watchSize?: (el: Element, cb: (w: number, h: number) => void) => void,
+ *   now?: () => number, coverage?: ReturnType<typeof coverageOf>, times?: ReturnType<typeof createGpsTimes>}} PageOptions
+ */
+
+/**
+ * What both pages need: the frame's numbers' inputs and the map.
+ * @param {import("../store.js").Store} store @param {PageOptions} more @param {() => void} redraw
+ */
+export function pageParts(store, more, redraw) {
+  const coverage = more.coverage || coverageOf(store);
+  const watchSize = more.watchSize || observeSize;
+  const deps = { rates: more.rates || ratesOf(store), times: more.times || createGpsTimes(), coverage, est: yieldOf(store) };
+  const mapPart = deckMap({ watchSize, storage: more.storage || BROWSER, now: more.now || (() => performance.now()), coverage, redraw });
+  return { deps, mapPart, watchSize, send: more.send || sendCommand };
+}
+
+/**
+ * Experimental's Harvester page (spec 0023). Besides the widget options it
+ * takes PageOptions, for the tests.
+ * @type {import("./widget.js").CreateWidget}
+ */
+export function harvestDeck(store, opts = {}) {
+  const { deps, mapPart, watchSize, send } = pageParts(store, /** @type {PageOptions} */ (/** @type {any} */ (opts)), () => render());
+
+  // the top row
+  const job = topBox("job"), steer = topBox("steer"), field = topBox("field"), deal = topBox("contract");
+  const top = h("div", { className: "hd-top" }, job.el, steer.el, field.el, deal.el, mapPart.view);
+
+  // the tank column: the tape, its scale, the call bug, the minute ticks, the readout
+  const tankFill = h("div", { className: "hd-tank-fill" });
+  const tankSurface = h("div", { className: "hd-tank-surface" });
+  const tankScale = h("div", { className: "hd-scale" });
+  for (let p = 10; p < 100; p += 10) {
+    const tick = h("i", { className: p % 50 ? "" : "hd-scale-major" });
+    tick.style.bottom = `${p}%`;
+    tankScale.append(tick);
+  }
+  const callBug = h("div", { className: "hd-call" }, h("i"), h("span", { text: "Call" }));
+  const ticksEl = h("div", { className: "hd-ticks" });
+  const endWord = h("div", { className: "hd-tank-end" });
+  const tankLabel = h("span", { className: "hd-tank-label" });
+  const tankTime = h("span", { className: "hd-tank-time" });
+  const tankDetail = h("span", { className: "hd-tank-detail" });
+  const tankRate = h("span", { className: "hd-tank-rate" });
+  const tankReadout = h("div", { className: "hd-tank-readout" }, tankLabel, tankTime,
+    h("span", { className: "hd-tank-lines" }, tankDetail, tankRate));
+  const tank = h("section", { className: "hd-tank" }, tankFill, tankScale, ticksEl, callBug, endWord, tankSurface, tankReadout);
+  tank.setAttribute("aria-label", "Grain tank");
+
+  // the map: its frame strip over it
+  const frameStrip = h("div", { className: "hd-strip" }, mapPart.tag, mapPart.scale, mapPart.orient);
+  const mapBox = h("section", { className: "hd-map-box" }, frameStrip, mapPart.body);
+  mapBox.setAttribute("aria-label", "Map");
+
+  // the trailer panel
+  const trlWhere = h("span", { className: "hd-trl-where" });
+  const trlName = h("div", { className: "hd-trl-name" });
+  const trlFill = h("div", { className: "hd-tape-fill" });
+  const trlLevel = h("div", { className: "hd-tape-level" });
+  const trlBracket = h("div", { className: "hd-bracket" }, h("span"));
+  const trlRest = h("div", { className: "hd-bracket-rest" });
+  const trlScale = h("div", { className: "hd-scale" });
+  for (let p = 10; p < 100; p += 10) {
+    const tick = h("i", { className: p % 50 ? "" : "hd-scale-major" });
+    tick.style.bottom = `${p}%`;
+    trlScale.append(tick);
+  }
+  const tape = h("div", { className: "hd-tape" }, trlFill, trlScale, trlLevel);
+  const roomBig = h("span", { className: "hd-room-big" });
+  const roomUnit = h("span", { className: "hd-room-unit" });
+  const roomSub = h("span", { className: "hd-room-sub" });
+  const room = h("div", { className: "hd-room" }, roomBig, roomUnit, roomSub);
+  const trlPipe = h("div", { className: "hd-trl-pipe" });
+  const alsoList = h("div", { className: "hd-also-list" });
+  const also = h("div", { className: "hd-also" }, h("div", { className: "hd-also-head", text: "Also in reach" }), alsoList);
+  const trailer = h("section", { className: "hd-trailer" },
+    h("div", { className: "hd-trl-head" }, h("b", { text: "Trlr" }), trlWhere), trlName,
+    h("div", { className: "hd-trl-body" }, h("div", { className: "hd-tape-wrap" }, tape, trlBracket, trlRest), room),
+    trlPipe, also);
+  trailer.setAttribute("aria-label", "Trailer");
+
+  // the timeline
+  const { axis, lineMarks } = timelineAxis();
+  const timeline = h("section", { className: "hd-timeline" },
+    h("div", { className: "hd-timeline-head" }, h("b", { text: "Next" }), h("b", { text: "12 min" })), axis);
+  timeline.setAttribute("aria-label", "The next 12 minutes");
+
+  // the machine's keys; DETACH the sixth (spec 0001 revision 4)
+  const keys = controlTiles(["thresher", "header", "pipe", "fold", "straw", "detach"], store, send, { words: true, wrong: keyWrong });
+  keys.classList.add("hd-keys");
+
+  const body = h("div", { className: "hd-body" }, tank, mapBox, trailer);
+  const root = h("section", { className: "harvest-deck" }, top, body, timeline, keys);
+  root.setAttribute("aria-label", "Harvester");
+  if (opts.id) root.id = opts.id;
+
+  let axisW = 0, tankH = 0;
+  watchSize(axis, (w) => { axisW = w; render(); });
+  watchSize(tank, (_w, hgt) => { tankH = hgt; render(); });
+
+  function render() {
+    const m = harvestNow(store, deps);
+    root.dataset.empty = String(!m);
+    if (!m) return;
+    const { fill, perMin, unloading, harvesting, rising, discharging, pct, panel } = m;
+
+    // the top row
+    if (discharging) job.set("Unload", "", "green");
+    else if (m.job.state === "harvesting") job.set("Harv", m.crop || "", "green");
+    else job.set(m.job.state === "ready" ? "Ready" : "Standing", "");
+    if (m.steer.kind === "ai") steer.set("AI worker", "", "green");
+    else if (m.steer.kind === "course") steer.set("SA", m.steer.where, m.steer.on ? "green" : "");
+    else steer.set("No course", "");
+    if (m.course && m.field) {
+      const p = m.field.pct !== undefined ? `${m.field.pct} %` : "";
+      field.set(m.field.id !== undefined ? `Fld ${m.field.id}` : "Field", m.field.minutes !== undefined ? `${p} · ${Math.round(m.field.minutes)} min` : p);
+    } else if (m.field) {
+      field.set(`Fld ${m.field.id}`, m.field.share !== undefined ? `≈ ${Math.round(m.field.share)} %` : "");
+    } else field.set("No field", "");
+    if (m.contract) {
+      const { dep, exp, minutes } = m.contract;
+      deal.set("Ctr", `${fmt(dep, 1)}/${fmt(exp, exp < 10 ? 1 : 0)} kL${minutes !== undefined ? ` · ${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}` : ""}`, "cyan");
+    } else deal.set("Yield", `${m.yieldNow.value} ${m.yieldNow.unit} · ${m.tph.value} t/h`);
+
+    // the tank column
+    tank.dataset.mode = unloading ? "empty" : "full";
+    tank.dataset.warn = String(m.warn);
+    tankFill.style.height = `${pct}%`;
+    tankSurface.style.bottom = `${pct}%`;
+    tankReadout.style.setProperty("--level", `${pct}`);
+    tankLabel.textContent = unloading ? "Time to empty" : "Time to full";
+    tankTime.textContent = m.toFull !== undefined ? clockText(m.toFull) : m.toEmpty !== undefined ? clockText(m.toEmpty) : "–";
+    // "12:05" is a character longer than "4:53": a size smaller to fit the column
+    tankTime.dataset.long = String((tankTime.textContent || "").length > 4);
+    tankDetail.textContent = fill ? `${Math.round(pct)} % · ${litresText(fill.level)}` : "–";
+    tankRate.textContent = typeof perMin === "number" ? `${perMin > 0 ? "+" : "−"}${litresText(Math.abs(perMin))}/min`
+      : (harvesting && rising) || (unloading && discharging) ? "measuring…" : "";
+    callBug.hidden = unloading || !m.call;
+    if (m.call) callBug.style.bottom = `${m.call.pct}%`;
+    callBug.dataset.near = String(!!m.call && Math.abs(m.call.pct - pct) < 4);
+    const ticks = fill && (m.toFull !== undefined || m.toEmpty !== undefined) ? minuteTicks(fill, perMin) : [];
+    // labelled every `step` minutes so they stay apart, none against FULL or EMPTY
+    const step = tankH && fill && perMin ? tickStep((Math.abs(perMin) / fill.capacity) * tankH) : 1;
+    const clear = (/** @type {number} */ p) => (tankH ? (unloading ? p : 100 - p) * tankH / 100 >= TICK_END_PX : unloading ? p > 4 : p < 96);
+    ticksEl.replaceChildren(...ticks.filter((t) => !!step && t.min % step === 0 && clear(t.pct) && (unloading || t.pct > pct + 3)).map((t) => {
+      const el = h("span", { text: `${t.min} min` });
+      el.style.bottom = `${t.pct}%`;
+      return el;
+    }));
+    endWord.textContent = unloading ? "Empty" : "Full";
+
+    // the trailers
+    trailer.dataset.state = panel.state;
+    trlWhere.textContent = panel.where;
+    trlName.textContent = panel.name;
+    trlFill.style.height = `${panel.pct}%`;
+    trlLevel.style.top = `${100 - panel.pct}%`;
+    trlLevel.dataset.low = String(panel.pct < 12);
+    trlLevel.textContent = panel.state === "none" ? "" : String(Math.round(panel.pct));
+    trlBracket.hidden = !panel.bracket;
+    trlRest.hidden = !panel.bracket || panel.bracket.to >= 99;
+    if (panel.bracket) {
+      trlBracket.style.bottom = `${panel.bracket.from}%`;
+      trlBracket.style.height = `${panel.bracket.to - panel.bracket.from}%`;
+      // too short for its label beside it: the label goes under it
+      trlBracket.dataset.short = String(panel.bracket.to - panel.bracket.from < 12);
+      /** @type {HTMLElement} */ (trlBracket.firstElementChild).textContent = panel.bracket.label;
+      trlRest.style.bottom = `${panel.bracket.to}%`;
+      trlRest.style.height = `${100 - panel.bracket.to}%`;
     }
-    lineMarks.replaceChildren(...els);
+    roomBig.textContent = panel.room.big;
+    roomUnit.textContent = panel.room.unit;
+    roomSub.textContent = panel.room.sub;
+    room.dataset.tone = panel.room.tone;
+    trlPipe.textContent = panel.pipe.text;
+    trlPipe.dataset.tone = panel.pipe.tone;
+    also.hidden = !panel.also.length;
+    alsoList.replaceChildren(...panel.also.map((a) => h("div", { className: "hd-also-row" }, h("b", { text: a.name }), h("span", { text: a.line }))));
+
+    // the timeline
+    const r = m.room;
+    const roomBar = !r ? undefined : r.unloading
+      ? { seconds: r.seconds, label: r.fits ? `After this tank · room for ${fmt(r.spare, 1)} more` : "Trailer full first" }
+      : { seconds: r.seconds, label: `Trlr room · ${Math.round(/** @type {number} */ (r.minutes))} min of crop` };
+    drawTimelineMarks(lineMarks, timelineOf({ ...m.marks, room: roomBar }), axisW);
+
+    // the map
+    mapPart.draw(m);
   }
 
   for (const topic of ["vehicles", "cab", "steering_course", "contracts", "env", "field_outlines"]) store.subscribe(topic, render);

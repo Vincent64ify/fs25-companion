@@ -7,6 +7,7 @@ import { myFarmId } from "../store.js";
 import { METRIC, tempUnit, tempValue } from "./units.js";
 
 /** @typedef {import("../types.js").Vehicle} Vehicle */
+/** @typedef {import("../types.js").RigEntry} RigEntry */
 /** @typedef {{get: (key: string) => any}} StoreLike */
 
 export const WEATHER_NAMES = ["Sunny", "Light clouds", "Cloudy", "Fog", "Rain", "Storm"];
@@ -316,7 +317,42 @@ export function keyTool(cab, key) {
   return cab.rig.find((e) => e.id === id && (e.depth > 0 || (key === "fold" && e.foldable === true))) ?? null;
 }
 
-/** The rig entry with this id. @param {import("../types.js").Cab|undefined} cab @param {number|undefined} id */
+/**
+ * A combine and its header, wherever the header is (spec 0001 revision 4),
+ * the first that matches:
+ * - "front": the first tool at depth 1 not on the rear that lowers (the
+ *   cutter on the feeder house);
+ * - "trailer": towed on its trailer: a tool at depth 1 behind whose joint
+ *   is the game's `cutterTrailer` (or whose category says header trailer)
+ *   with something on its dynamic mount (the controlled vehicle's
+ *   `carried`); an empty header trailer is no header;
+ * - "transport": towed on its own wheels: a header (its category's kind)
+ *   at depth 1 behind.
+ * `towed` is what Detach unhooks then; `headerName` names the header.
+ * Whether a header trailer couples by `cutterTrailer` and how a header on
+ * its wheels couples are unverified (the spec's Data contract).
+ * @param {import("../types.js").Cab|undefined} cab
+ * @param {Vehicle|undefined} [v] the combine (the vehicles topic): its implements and carried
+ * @returns {{head: RigEntry|undefined, header: RigEntry|undefined, towed: RigEntry|undefined,
+ *   where: "front"|"trailer"|"transport"|undefined, headerName: string|undefined}}
+ */
+export function harvestRig(cab, v) {
+  const rig = rigOf(cab);
+  const head = rig.find((e) => e.depth === 0);
+  const header = rig.find((e) => e.depth === 1 && e.side !== "rear" && e.canLower !== false && typeof e.lowered === "boolean");
+  if (header) return { head, header, towed: undefined, where: "front", headerName: entryModel(header, v) };
+  const behind = rig.filter((e) => e.depth === 1 && e.side !== "front");
+  const category = (/** @type {RigEntry} */ e) => String(/** @type {any} */ (implementById(v, e.id))?.category ?? "").toUpperCase();
+  const carried = Array.isArray(/** @type {any} */ (v)?.carried) ? /** @type {any[]} */ (/** @type {any} */ (v).carried) : [];
+  const trailer = carried.length
+    ? behind.find((e) => /** @type {any} */ (e).joint === "cutterTrailer" || /CUTTERTRAILER|HEADERTRAILER/.test(category(e)))
+    : undefined;
+  if (trailer) return { head, header: undefined, towed: trailer, where: "trailer", headerName: carried[0]?.name || undefined };
+  const wheels = behind.find((e) => /CUTTER|HEADER/.test(category(e)) && !/TRAILER/.test(category(e)));
+  if (wheels) return { head, header: undefined, towed: wheels, where: "transport", headerName: entryModel(wheels, v) };
+  return { head, header: undefined, towed: undefined, where: undefined, headerName: undefined };
+}
+
 /**
  * A moving fold's label: which way it goes by the mod's direction (specs/0011:
  * getIsUnfolded turns false as soon as the fold starts), else a guess from
@@ -326,6 +362,7 @@ export function keyTool(cab, key) {
 export const foldingText = (i) =>
   (i.foldDirection ? i.foldDirection === "folding" : i.unfolded === true) ? "Folding…" : "Unfolding…";
 
+/** The rig entry with this id. @param {import("../types.js").Cab|undefined} cab @param {number|undefined} id */
 export const rigEntry = (cab, id) => (id === undefined ? undefined : rigOf(cab).find((e) => e.id === id));
 
 /** The vehicles topic's implement with this id. @param {Vehicle|undefined} v @param {number|undefined} id */

@@ -56,6 +56,11 @@
   --ok-mass-tick: rgba(255, 255, 255, 0.6);
   --ok-now: rgba(35, 162, 98, 0.24);
   --todo-tick: #D2DCEC;
+  /* the Harvester page (spec 0001 revision 4): a limit (the call level, the
+     contract) in blue; the stretch of crop and the hand needed as solids */
+  --lim: #0C4DB8;
+  --ok-solid: #23A262;
+  --warn-solid: #E58A00;
   --warn-fill: linear-gradient(90deg, #FFB648, #E58A00);
   --live: #4ADE80;
   /* lift only on what you can press, and on what floats over the map or the
@@ -175,6 +180,9 @@
   --ok-mass-tick: rgba(10, 26, 51, 0.45);
   --ok-now: rgba(79, 224, 156, 0.18);
   --todo-tick: rgba(151, 163, 185, 0.45);
+  --lim: #A9C3F2;
+  --ok-solid: #4FE09C;
+  --warn-solid: #FFB648;
   --warn-fill: linear-gradient(90deg, #FFB648, #E58A00);
   --lift: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 14px rgba(0, 0, 0, 0.5);
   --on-lift: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 8px rgba(0, 0, 0, 0.4);
@@ -1673,20 +1681,20 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .field-cover > span { font-size: 13px; color: var(--muted); }
 .field-cover > b { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* --- Harvester screen: the Vehicle tab's page for a combine (specs/0001) ------ */
+/* --- Harvester screen: the Vehicle tab's page for a combine (specs/0001
+   revision 4, A · Three cards: the Loader page's finish) ---------------------- */
 
-/* the band over the Combine card and, beside it, the Header card at its
-   content's height over the field panel, which takes the rest (revision 3) */
-.slot-group[data-group="harvester"] {
+/* the band 60, the three cards (tank 150, map, trailer 250), the timeline
+   80 and the tiles 80, 10 apart; nothing scrolls on the iPad mini */
+.harv-page {
   display: grid;
-  grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
-  grid-template-rows: 88px auto minmax(0, 1fr);
-  gap: 12px;
+  grid-template-rows: 60px minmax(0, 1fr) 80px 80px;
+  gap: 10px;
   min-width: 0;
   min-height: 0;
 }
-.slot:has(> .harv-band) { grid-column: 1 / -1; }
-.slot:has(> .harv-combine) { grid-row: 2 / 4; }
+.harv-page [hidden] { display: none !important; }
+.harv-body { display: grid; grid-template-columns: 150px minmax(0, 1fr) 250px; gap: 10px; min-width: 0; min-height: 0; }
 
 /* the band: the readout card's colours, day and night */
 .harv-band {
@@ -1694,8 +1702,6 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
   align-items: center;
   gap: 14px;
   min-width: 0;
-  height: 100%;
-  box-sizing: border-box;
   padding: 0 20px;
   border-radius: 20px;
   background: var(--readout);
@@ -1706,73 +1712,243 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .harv-rig { margin: 2px 0 0; overflow: hidden; font-size: 13px; color: #BFD0EE; text-overflow: ellipsis; white-space: nowrap; }
 .harv-ros { display: flex; flex: none; gap: 26px; }
 .harv-ro { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
-.harv-ro > div { display: flex; align-items: baseline; gap: 4px; }
+.harv-ro span { font-size: 14px; color: #BFD0EE; white-space: nowrap; }
 .harv-ro b { font-size: 28px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.harv-ro span, .harv-ro small { color: #BFD0EE; }
-.harv-ro span { font-size: 14px; }
-.harv-ro small { font-size: 12px; white-space: nowrap; }
-/* Call a trailer: until full turns orange and pulses until the level drops */
-.harv-ro[data-alert="true"] b, .harv-ro[data-alert="true"] small { color: #FFC14D; }
-/* attention: the orange eases to a lighter one and back; the text never fades */
-.harv-ro[data-alert="true"] b, .harv-ro[data-alert="true"] small { animation: attention 2s var(--ease) infinite alternate; }
-@keyframes attention { to { color: #FFE2A6; } }
+/* a target (the contract) in pale blue */
+.harv-ro[data-lim="true"] b { color: #BFD0EE; }
+:root[data-palette="night"] .harv-ro[data-lim="true"] b { color: var(--lim); }
 
-/* the cards */
+/* the cards: radius 20, a 1 px border, the card gradient, no lift */
 .harv-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
   min-height: 0;
-  padding: 16px;
-  overflow-y: auto;
+  padding: 14px 16px;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 20px;
   background: var(--card);
 }
-.harv-card [hidden] { display: none !important; }
-.harv-card-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.harv-card-head .readout-badge { flex: none; width: 44px; height: 44px; border-radius: 11px; box-shadow: none; }
-.harv-card-head .readout-badge .icon { width: 26px; height: 26px; }
-.harv-card-text { flex: 1; min-width: 0; }
-.harv-card-name { margin: 0; overflow: hidden; font-size: 20px; font-weight: 700; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
-.harv-card-sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
-.harv-chip, .harv-call {
+.harv-cap { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+
+/* the grain tank: the % at 30 px over a standing meter, the call level in blue */
+.harv-tv { display: flex; align-items: baseline; gap: 4px; }
+.harv-tank-pct { font-size: 30px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.harv-tv > span { font-size: 14px; color: var(--muted); }
+.harv-vg { position: relative; flex: 1; min-height: 40px; overflow: hidden; border-radius: 14px; background: var(--line); }
+.harv-vg > i { position: absolute; right: 0; bottom: 0; left: 0; background: var(--ok-mass); transition: height var(--t-slow) var(--ease); }
+.harv-vg[data-warn="true"] > i { background: var(--warn-fill); }
+.harv-vg-call { position: absolute; right: 0; left: 0; z-index: 1; border-top: 3px solid var(--lim); }
+.harv-vg-call span { position: absolute; top: 3px; right: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--lim); }
+.harv-tank-time { font-size: 15px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.harv-tank-time[data-warn="true"] { color: var(--warn); }
+.harv-tank-lines { display: flex; flex-direction: column; margin-top: -4px; font-size: 13px; line-height: 1.35; color: var(--muted);
+  font-variant-numeric: tabular-nums; }
+.harv-tank-lines span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.harv-pill {
   display: inline-flex;
-  flex: none;
+  align-self: flex-start;
   align-items: center;
-  height: 28px;
+  height: 32px;
   padding: 0 12px;
   border-radius: 999px;
-  background: var(--line);
-  color: var(--muted);
+  background: var(--warn-bg);
+  color: var(--warn);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
 }
-.harv-chip[data-state="active"] { background: var(--on-fill); color: var(--on-text); box-shadow: inset 0 0 0 1.5px var(--on-border); }
-.harv-call { margin-left: auto; background: var(--warn-bg); color: var(--warn); }
-.harv-cap { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 
-/* the grain tank */
-.harv-tank { display: flex; flex-direction: column; gap: 8px; }
-.harv-tank-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.harv-tank-name { flex: 1; min-width: 0; overflow: hidden; font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.harv-max:empty { display: none; }
-.harv-max .fill-max { margin: 0; }
-.harv-tank-value { display: flex; align-items: baseline; gap: 4px; }
-.harv-tank-pct { font-size: 30px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.harv-tank-value > span { font-size: 14px; color: var(--muted); }
-.harv-meter .fill-meter { display: block; width: auto; height: 16px; border-radius: 999px; }
-.harv-meter .fill-meter > span { border-radius: 999px; }
-.harv-meter .fill-meter[data-level="warn"] > span { background: var(--warn-fill); }
-.harv-tank-sub { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.harv-tank-rate { display: flex; align-items: center; gap: 6px; }
-.harv-tank-rate::before { content: "\00B7"; }
-.harv-tank-rate .icon { width: 16px; height: 16px; }
+/* the map card: the field and the switch in its head, the view and the
+   scale in its foot; the map in the GPS screen's colours (specs/0021):
+   limits in blue, predictions in ink, room in green, a hand needed in orange */
+.harv-map-card { padding: 0; gap: 0; }
+.harv-map-head { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px 8px 16px; }
+.harv-map-field { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.harv-switch { display: flex; flex: none; padding: 3px; border-radius: 12px; background: var(--line); }
+.harv-switch .hd-view-key {
+  min-width: 58px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.harv-switch .hd-view-key[aria-pressed="true"] { background: var(--card-solid); color: var(--text); box-shadow: inset 0 0 0 2px var(--select); }
+.harv-map-card .hd-map-body { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--gps-field);
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.harv-map-foot { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 16px; overflow: hidden;
+  font-size: 12px; color: var(--muted); white-space: nowrap; }
+.harv-map-foot .hd-tag { color: var(--text); font-weight: 600; }
+.harv-map-foot .hd-scale-bar { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.harv-map-foot .hd-scale-bar i { order: -1; height: 6px; border: 1.5px solid var(--muted); border-top: 0; }
+.harv-map-card .hd-map { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.harv-map-card .hd-world, .harv-map-card .hd-rig { transform-origin: 0 0; }
+.harv-map-card .hd-glide .hd-world, .harv-map-card .hd-glide .hd-rig { transition: transform 0.4s ease; }
+.harv-map-card .hd-crop-area { fill: color-mix(in srgb, var(--gps-todo) 10%, var(--gps-field)); }
+.harv-map-card .hd-stubble polyline, .harv-map-card .hd-stubble polygon, .harv-map-card .hd-behind {
+  fill: none; stroke: var(--gps-done); stroke-linecap: butt; stroke-linejoin: miter; }
+.harv-map-card .hd-lines polyline { fill: none; stroke: var(--gps-todo); stroke-opacity: 0.45; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.harv-map-card .hd-round-done { fill: none; stroke: var(--gps-done); stroke-linejoin: miter; stroke-miterlimit: 4; }
+.harv-map-card .hd-round-edge { fill: none; stroke: var(--gps-todo); stroke-opacity: 0.45; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.harv-map-card .hd-edge { fill: none; stroke: var(--gps-edge); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.harv-map-card .hd-path { fill: none; stroke: var(--text); stroke-width: 3; stroke-dasharray: 8 5; vector-effect: non-scaling-stroke; }
+.harv-map-card .hd-mark-call { stroke: var(--lim); stroke-width: 5; }
+.harv-map-card .hd-mark-edge { stroke: var(--text); stroke-width: 4; }
+.harv-map-card .hd-mark-full { fill: var(--text); }
+.harv-map-card .hd-ink { fill: var(--gps-rig); }
+.harv-map-card .hd-home { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.harv-map-card .hd-home.hd-amber { stroke: var(--warn-solid); stroke-width: 2; }
+.harv-map-card .hd-trailer { fill: var(--card-solid); stroke: var(--gps-rig); }
+.harv-map-card .hd-trailer-fill { fill: var(--ok-solid); }
+.harv-map-card .hd-hitch { stroke: var(--gps-rig); }
+.harv-map-card .hd-pipe-out { stroke: var(--gps-rig); stroke-linecap: round; }
+.harv-map-card .hd-pipe-in { stroke: var(--gps-field); }
+.harv-map-card .hd-crop-dot { fill: var(--ok-solid); }
+/* the lane ruler, Close only, on the ahead side */
+.harv-map-card .hd-ruler { position: absolute; top: 0; right: 0; bottom: 0; width: 34px; background: var(--card-solid);
+  border-left: 1px solid var(--line); }
+.harv-map-card .hd-ruler[data-side="left"] { right: auto; left: 0; border-left: 0; border-right: 1px solid var(--line); }
+.harv-map-card .hd-ruler span { position: absolute; right: 3px; left: 3px; transform: translateY(-50%); border-radius: 6px;
+  font-size: 13px; font-weight: 600; line-height: 18px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.harv-map-card .hd-ruler span[data-long="true"] { right: 1px; left: 1px; font-size: 10px; }
+.harv-map-card .hd-ruler span[data-current="true"] { box-shadow: inset 0 0 0 2px var(--lim); color: var(--lim); font-weight: 700; }
 
-/* state tiles (controls.js controlTiles): the caption and icon on top, the
-   state in big type; lit like the column's buttons */
+/* the trailer card (the Loader page's Target card, standing up): who and
+   where, its fill line counted in tankfuls, the count, the pipe */
+.harv-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.harv-who .readout-badge { flex: none; width: 40px; height: 40px; border-radius: 11px; box-shadow: none; background: var(--badge-off);
+  color: var(--badge-off-ink); }
+.harv-who .readout-badge .icon { width: 22px; height: 22px; }
+.harv-who-text { display: flex; flex-direction: column; min-width: 0; }
+.harv-trl-name { overflow: hidden; font-size: 17px; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.harv-trl-where { overflow: hidden; font-size: 13px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.harv-trailer-card[data-state="under"] .harv-trl-where { color: var(--ok); font-weight: 600; }
+.harv-trailer-card[data-state="none"] { border-color: var(--warn-solid); box-shadow: inset 0 0 0 1px var(--warn-solid); }
+.harv-trailer-card[data-state="none"] .harv-trl-name { color: var(--warn); }
+.harv-tb { display: flex; flex: 1; gap: 14px; min-height: 0; }
+.harv-fl { position: relative; flex: none; width: 72px; overflow: hidden; border-radius: 14px; background: var(--line); }
+.harv-fl[data-none="true"] { background: repeating-linear-gradient(135deg, var(--line) 0 7px, var(--border) 7px 9px); }
+.harv-fl > * { position: absolute; right: 0; left: 0; }
+.harv-fl-mass { bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: center; background: var(--ok-mass);
+  color: var(--ok-mass-ink); transition: height var(--t-slow) var(--ease); }
+.harv-fl-mass b { font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums; }
+.harv-fl-mass small { margin-left: 1px; font-size: 13px; font-weight: 600; }
+.harv-fl-tick { z-index: 2; width: 22px; border-top: 2px solid var(--ok-mass-tick); }
+.harv-fl-now, .harv-fl-rest { display: grid; place-items: center; overflow: hidden; font-weight: 700; text-align: center; }
+.harv-fl-now { padding: 0 4px; background: var(--ok-now); color: var(--ok); font-size: 16px; line-height: 1.05; }
+.harv-fl-now[data-over="true"] { background: var(--warn-bg); color: var(--warn); }
+.harv-fl-rest { color: var(--muted); font-size: 14px; line-height: 1; }
+.harv-fl-now[data-quiet="true"], .harv-fl-rest[data-quiet="true"] { font-size: 0; }
+.harv-fl-rest::before { content: ""; position: absolute; bottom: 0; left: 0; width: 22px; border-top: 2px solid var(--todo-tick); }
+.harv-fl-stop { top: 0; border-bottom: 3px solid var(--text);
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--border) 6px 8px); }
+.harv-tm { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 10px; min-width: 0; }
+.harv-count-big { font-size: 64px; font-weight: 700; line-height: 0.9; letter-spacing: -0.02em; color: var(--ok);
+  font-variant-numeric: tabular-nums; }
+.harv-count-big[data-tone="amber"] { color: var(--warn); }
+/* Fits / Full while unloading: a pill, as the Loader's Full */
+.harv-count-big[data-pill="true"] { display: inline-flex; align-self: flex-start; align-items: center; height: 40px; padding: 0 18px;
+  border-radius: 999px; background: var(--ok-bg); font-size: 22px; line-height: 1; letter-spacing: 0; }
+.harv-count-big[data-pill="true"][data-tone="amber"] { background: var(--warn-bg); }
+.harv-count-words { display: flex; flex-direction: column; min-width: 0; }
+.harv-count-unit { font-size: 20px; font-weight: 700; line-height: 1.15; }
+.harv-count-sub { font-size: 14px; line-height: 1.3; color: var(--muted); }
+.harv-trl-rows { display: flex; flex-direction: column; gap: 3px; }
+.harv-trl-rows:empty { display: none; }
+.harv-trl-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; white-space: nowrap; }
+.harv-trl-row span { color: var(--muted); }
+.harv-trl-row b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.harv-pipe { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--muted);
+  white-space: nowrap; }
+.harv-pipe .icon { flex: none; width: 18px; height: 18px; }
+.harv-pipe-text { overflow: hidden; text-overflow: ellipsis; }
+.harv-pipe[data-tone="green"] { color: var(--ok); }
+.harv-pipe[data-tone="amber"] { color: var(--warn); }
+.harv-also-list { display: flex; flex-direction: column; gap: 0; min-height: 0; }
+.harv-also-list:empty { display: none; }
+.harv-also { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--line);
+  font-size: 13px; white-space: nowrap; }
+.harv-also > span { color: var(--muted); }
+.harv-also > b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
+.harv-also-line { margin-left: auto; font-variant-numeric: tabular-nums; }
+/* the card's height keeps the first row of Also only on the iPad mini */
+.harv-also + .harv-also { display: none; }
+@media (min-height: 760px) { .harv-also + .harv-also { display: flex; } }
+.harv-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font-size: 14px; color: var(--muted); text-align: center; }
+.harv-empty b { font-size: 17px; color: var(--text); }
+
+/* the timeline: the next 12 minutes on a √ scale; marks' labels over the
+   axis, its ticks under it; the trailer's room a green stretch of the axis
+   ending in its mark (an arrow past 12 min) */
+.harv-timeline { justify-content: center; gap: 0; padding: 6px 18px; }
+.harv-timeline .hd-axis { position: relative; flex: none; height: 66px; min-width: 0; --line: 24px; }
+.harv-timeline .hd-axis-tick { position: absolute; top: calc(var(--line) + 6px); transform: translateX(-50%); font-size: 11px;
+  color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.harv-timeline .hd-axis-tick::before { content: ""; position: absolute; top: -7px; left: 50%; height: 6px; border-left: 1.5px solid var(--border); }
+.harv-timeline .hd-axis-tick:first-child { transform: none; }
+.harv-timeline .hd-axis-tick:first-child::before { left: 0; }
+.harv-timeline .hd-axis-tick:nth-child(7) { transform: translateX(-100%); }
+.harv-timeline .hd-axis-tick:nth-child(7)::before { right: 0; left: auto; }
+.harv-timeline .hd-line { position: absolute; top: var(--line); right: 0; left: 0; border-top: 2px solid var(--border); }
+.harv-timeline .hd-line-marks { position: absolute; inset: 0; }
+.harv-timeline .hd-band { position: absolute; top: calc(var(--line) - 7px); height: 16px; border-radius: 4px; background: var(--text); opacity: 0.12; }
+.harv-timeline .hd-mark { position: absolute; top: var(--line); z-index: 1; width: 0; height: 0; }
+.harv-timeline .hd-mark i { position: absolute; top: 1px; transform: translate(-50%, -50%); }
+.harv-timeline .hd-mark[data-kind="call"] i { width: 4px; height: 18px; }
+.harv-timeline .hd-mark[data-kind="bar"] i { width: 3px; height: 18px; }
+.harv-timeline .hd-mark[data-kind="diamond"] i { width: 11px; height: 11px; transform: translate(-50%, -50%) rotate(45deg); }
+.harv-timeline .hd-mark b { position: absolute; bottom: 9px; font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.harv-timeline .hd-mark[data-side="right"] b { left: 5px; }
+.harv-timeline .hd-mark[data-kind="diamond"][data-side="right"] b { left: 9px; }
+.harv-timeline .hd-mark[data-side="left"] b { right: 5px; }
+/* limits in blue, predictions in ink, room in green, a hand needed in orange */
+.harv-timeline [data-tone="cyan"] { --tone: var(--lim); --tone-ink: var(--lim); }
+.harv-timeline [data-tone="ink"], .harv-timeline [data-tone="magenta"] { --tone: var(--text); --tone-ink: var(--text); }
+.harv-timeline [data-tone="green"] { --tone: var(--ok-solid); --tone-ink: var(--ok); }
+.harv-timeline [data-tone="amber"] { --tone: var(--warn-solid); --tone-ink: var(--warn); }
+.harv-timeline .hd-mark i { background: var(--tone); }
+.harv-timeline .hd-mark b, .harv-timeline .hd-mark b span { color: var(--tone-ink); }
+.harv-timeline .hd-room-bar { position: absolute; top: calc(var(--line) - 2px); left: 0; height: 6px; }
+.harv-timeline .hd-room-bar i { position: absolute; inset: 0; border-radius: 3px; background: var(--tone); }
+/* its end: a mark like the others, labelled "Trailer full 9:24" over the axis */
+.harv-timeline .hd-room-bar[data-end="mark"]::before { content: ""; position: absolute; top: -6px; right: -2px; height: 18px;
+  border-left: 4px solid var(--tone); }
+.harv-timeline .hd-room-bar[data-end="mark"] b { position: absolute; right: 0; bottom: 11px; font-size: 13px; font-weight: 700;
+  line-height: 1; color: var(--tone-ink); white-space: nowrap; transform: translateX(calc(100% + 6px)); }
+.harv-timeline .hd-room-bar[data-end="mark"][data-flip="true"] b { transform: translateX(-8px); }
+.harv-timeline .hd-room-bar[data-arrow="true"] i { right: 10px; }
+.harv-timeline .hd-room-bar[data-arrow="true"]::after { content: ""; position: absolute; top: -4px; right: 0; width: 10px; height: 14px;
+  background: var(--tone); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.harv-timeline .hd-room-bar[data-arrow="true"]::before { display: none; }
+/* while unloading: "After this tank · room for 0.2 more" under the ticks */
+.harv-timeline .hd-room-bar[data-end="under"] b { position: absolute; top: 22px; left: 0; font-size: 12px; font-weight: 600;
+  color: var(--tone-ink); white-space: nowrap; }
+/* none in reach: a dashed orange box from Now to Full, then hatching to the end */
+.harv-timeline .hd-room-bar[data-dashed="true"] { top: calc(var(--line) + 18px); height: 17px; }
+.harv-timeline .hd-room-bar[data-dashed="true"] i { border: 1.5px dashed var(--warn-solid); border-radius: 999px; background: none; }
+.harv-timeline .hd-room-bar[data-dashed="true"] b { position: absolute; top: 0; left: 8px; font-size: 12px; font-weight: 700;
+  line-height: 17px; color: var(--warn); white-space: nowrap; }
+.harv-timeline .hd-stops { position: absolute; top: calc(var(--line) + 18px); right: 0; height: 17px; border-radius: 999px;
+  background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--warn-solid) 55%, transparent) 5px 7px); }
+.harv-timeline .hd-stops b { position: absolute; top: 0; left: 8px; padding: 0 6px; border-radius: 4px; background: var(--card-solid);
+  font-size: 12px; font-weight: 700; line-height: 17px; color: var(--warn); white-space: nowrap; }
+.harv-timeline:has(.hd-room-bar[data-dashed="true"]) .hd-axis-tick { visibility: hidden; }
+.harv-timeline-empty { font-size: 14px; color: var(--muted); text-align: center; }
+
+/* state tiles (controls.js controlTiles): the caption and icon on top, a
+   note when it acts on something it names, the state in big type; lit like
+   the column's buttons */
 .control-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .control-tiles[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .control-tiles[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
@@ -1780,7 +1956,7 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .control.control-tile {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   align-items: start;
   justify-items: start;
   height: 104px;
@@ -1794,54 +1970,37 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
+  line-height: 22px;
   text-transform: uppercase;
   color: var(--muted);
 }
 .control-tile .icon { grid-row: 1; grid-column: 2; }
+.control-tile .control-note { grid-row: 2; grid-column: 1 / -1; max-width: 100%; overflow: hidden; font-size: 12px; font-weight: 400;
+  color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.control-tile .control-note:empty { display: none; }
 .control-tile .control-value, .control-tile[data-value] .control-value {
   display: block;
-  grid-row: 2;
+  grid-row: 3;
   grid-column: 1 / -1;
   align-self: end;
+  max-width: 100%;
+  overflow: hidden;
   font-size: 22px;
   font-weight: 700;
   line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   opacity: 1;
 }
 .control-tile[data-state="on"] .control-label { color: var(--on-text); }
 .control-tile .control-dots { display: none; }
-
-/* the stats, rows and wear */
-.harv-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: auto; }
-.harv-stat { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--line); }
-.harv-stat > div { display: flex; align-items: baseline; gap: 4px; }
-.harv-stat b { font-size: 22px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.harv-stat > div > span { font-size: 13px; color: var(--muted); }
-/* "estimate, no Precision Farming" takes two lines */
-.harv-stat small { font-size: 11px; line-height: 1.25; color: var(--muted); }
-.harv-row, .harv-wear { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); font-size: 14px; }
-.harv-row > .icon, .harv-wear > .icon { flex: none; width: 20px; height: 20px; }
-.harv-row > b { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
-.harv-wear > div { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 8px 0; }
-.harv-wear > div > div { display: flex; justify-content: space-between; }
-.harv-wear .widget-meter { width: auto; }
-
-/* the header, compact (revision 3): the lift on one line, tiles 80 tall,
-   small stat tiles (the Vehicle page's cards had them until specs/0013
-   revision 8) */
-.harv-header { gap: 12px; }
-.harv-header-body { display: flex; flex-direction: column; gap: 12px; }
-.harv-lift { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 10px; }
-.harv-lift b { min-width: 64px; font-size: 15px; font-weight: 700; }
-.harv-bar { display: block; height: 10px; overflow: hidden; border-radius: 999px; background: var(--line); }
-.harv-bar > i { display: block; height: 100%; border-radius: 999px; background: var(--on); transition: width var(--t-slow) var(--ease); }
+/* wrong for the moment (the pipe out with no trailer under it): an orange frame */
+.control-tile[data-wrong="true"] { border-color: var(--warn-solid); box-shadow: inset 0 0 0 1px var(--warn-solid), var(--lift); }
 .control-tiles[data-short="true"] .control.control-tile { height: 80px; padding: 10px 12px; }
 .control-tiles[data-short="true"] .control-tile .control-value { font-size: 20px; }
-.harv-small-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.harv-small-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 10px; border-radius: 10px; background: var(--line); }
-.harv-small-stat .harv-cap { font-size: 11px; }
-.harv-small-stat b { overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis; white-space: nowrap; }
+.control-tiles[data-short="true"] .control-tile .icon { width: 22px; height: 22px; }
+/* the page's row: what the rig has, sharing the width */
+.harv-tiles { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); min-height: 0; }
 
 /* a shared tab's menu (Vehicle: Tractor or Harvester), over the tab */
 .tab-menu {
@@ -2223,17 +2382,17 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
   .field-panel { height: 240px; flex-direction: row; }
   .field-panel .field-map { flex: 1 1 0; }
   .field-panel .field-facts { width: 46%; overflow-y: auto; }
-  /* the Harvester screen scrolls the same way: band, Combine, Header, then
-     the control dock */
+  /* the Harvester screen scrolls the same way: the band, the tank and the
+     trailer side by side, the map 300 tall, the timeline, the tiles three a
+     row, then the control dock */
   .screen[data-screen="harvester"] { grid-template-columns: minmax(0, 1fr); align-content: start; }
-  .slot-group[data-group="harvester"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
-  .slot-group[data-group="harvester"] .slot:has(> .harv-combine) { grid-row: auto; }
-  .slot-group[data-group="harvester"] .field-panel { height: 240px; }
-  .screen[data-screen="harvester"] .slot-group, .screen[data-screen="harvester"] .slot,
-  .screen[data-screen="harvester"] .control-column { min-height: auto; }
-  .harv-band { flex-wrap: wrap; padding: 14px 20px; }
-  .harv-ros { flex-wrap: wrap; gap: 14px 22px; }
-  .harv-card { overflow: visible; }
+  .screen[data-screen="harvester"] .slot, .screen[data-screen="harvester"] .control-column { min-height: auto; }
+  .harv-page { grid-template-rows: auto; }
+  .harv-band { flex-wrap: wrap; padding: 12px 20px; }
+  .harv-ros { flex-wrap: wrap; gap: 12px 22px; }
+  .harv-body { grid-template-columns: 150px minmax(0, 1fr); grid-auto-rows: 260px; }
+  .harv-map-card { grid-column: 1 / -1; grid-row: 2; height: 300px; }
+  .harv-tiles { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* unselected tabs drop to icons; the readout keeps speed, rpm and fuel */
   .tab:not([aria-pressed="true"]) { padding: 0; }
   .tab:not([aria-pressed="true"]) :is(.tab-label, .tab-more) { display: none; }
@@ -2263,12 +2422,11 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 
 /* reduced motion: nothing moves; waiting keeps a still tint or outline */
 @media (prefers-reduced-motion: reduce) {
-  .control, .control::before, .tool, .tab, .rig-tile, .arc-fill, .readout-rpm .widget-meter > span, .harv-bar > i {
+  .control, .control::before, .tool, .tab, .rig-tile, .arc-fill, .readout-rpm .widget-meter > span, .harv-vg > i, .harv-fl-mass {
     transition: none; }
   .control:active, .tool:active, .rig-tile:active { transform: none; }
   .control[data-state="pending"]::before { animation: none; opacity: 0.18; }
-  .impl-step[data-state="pending"], .impl-detach[data-state="pending"],
-  .harv-ro[data-alert="true"] b, .harv-ro[data-alert="true"] small { animation: none; }
+  .impl-step[data-state="pending"], .impl-detach[data-state="pending"] { animation: none; }
 }
 
 /* Settings: the controls' round trip (C3) */

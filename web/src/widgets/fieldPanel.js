@@ -9,8 +9,7 @@
 //   sections that are off grey): one element moved by a CSS transform.
 // - Under it: the field's number and area, its crop and stage over a bar of
 //   its stages, what it needs (the Map's field panel's words) and how much
-//   of it this run has done, while there's a trail. The compact variant
-//   (the Harvester page, specs/0001 revision 3) leaves out what it needs.
+//   of it this run has done, while there's a trail.
 // - On a field with one of your running contracts, one more row for it
 //   ("Contract · Plough · 87 %", the time left under it): a tap opens the
 //   Contracts page on it (specs/0018).
@@ -141,9 +140,6 @@ export function fieldPanel(store, opts = {}) {
   const stages = h("div", { className: "field-stages" });
   stages.setAttribute("aria-hidden", "true");
   const cropRow = h("div", { className: "field-crop-row" }, h("div", { className: "field-row" }, crop, stage), stages);
-  // the compact variant (the Harvester page, specs/0001 revision 3) has no
-  // Needs row: the field you harvest needs harvesting, and the map needs the room
-  const compact = opts.variant === "compact";
   const needList = h("span", { className: "field-need-list" });
   const needs = h("div", { className: "field-needs" }, h("span", { className: "veh-cap", text: "Needs" }), needList);
   const coverText = h("b");
@@ -152,9 +148,8 @@ export function fieldPanel(store, opts = {}) {
   // one row per running contract of yours on this field (specs/0018)
   const contractRows = h("div", { className: "field-contracts", hidden: true });
   const root = h("section", { className: "field-panel" }, mapBox, h("div", { className: "field-facts" },
-    h("div", { className: "field-row" }, title, area), cropRow, ...(compact ? [] : [needs]), cover, contractRows));
+    h("div", { className: "field-row" }, title, area), cropRow, needs, cover, contractRows));
   root.setAttribute("aria-label", "Field");
-  if (compact) root.dataset.variant = "compact";
   if (opts.id) root.id = opts.id;
 
   /** the vehicle the field is held for: another one starts with none */
@@ -283,7 +278,7 @@ export function fieldPanel(store, opts = {}) {
         }));
       }
       needs.hidden = !field;
-      if (field && !compact) {
+      if (field) {
         const list = fieldNeeds(field, catalog);
         needList.replaceChildren(...(list.length ? list.map((need) => h("span", { className: "field-need", text: need }))
           : [h("span", { className: "field-needs-none", text: "Nothing" })]));

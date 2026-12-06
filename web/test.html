@@ -1474,26 +1474,16 @@ check("harvester screen: the job", [
   [{ text: "Harvesting · Wheat", state: "harvesting" }, { text: "Ready", state: "ready" }, { text: "Ready", state: "ready" },
     { text: "Ready", state: "ready" }, { text: "Standing", state: "standing" }, "none"]);
 
-const ro = (list) => list.map((r) => [r.id, r.value, r.unit, r.label, r.alert]);
-const noEstimate = undefined;
-check("harvester screen: band: tank %, until full, yield, speed against the limit", [
-  ro(harv.bandReadouts(vOf(), harvCab(), 650, noEstimate, units.METRIC)),
-  ro(harv.bandReadouts(vOf(), harvCab(), undefined, noEstimate, units.METRIC)).slice(1, 2),
-  ro(harv.bandReadouts(vOf({ header: false }), harvCab({ header: false }), 650, noEstimate, units.METRIC)).slice(3)],
-  [[["tank", "72", "%", "grain tank", false], ["full", "≈ 4", "min", "until full", false],
-    ["yield", "8.4", "t/ha", "yield", false], ["speed", "6.8", "km/h", "limit 10 km/h", false]],
-  [["full", "–", "", "not filling", false]],
-  [["speed", "6.8", "km/h", "no limit", false]]]);
-
+// revision 4: the band's four numbers went (the tank card, the readout's speed); its rules stay below
 const tankOf = (level, perMin) => harv.grainTankState(vOf({ level }).fills[0], perMin);
 check("harvester screen: Call a trailer: at 80% of the stop or 3 min left", [
   [tankOf(6700, 650).call, tankOf(6700, 650).litres, tankOf(6700, 650).rate],
   [tankOf(7500, undefined).call, tankOf(7500, undefined).rate],
   tankOf(6800, 1000).call, tankOf(8460, 640).call,
   harv.grainTankState({ level: 600, capacity: 1000, limit: 700, fillType: "wheat" }, 10).call,
-  ro(harv.bandReadouts(vOf({ level: 8460 }), harvCab(), 640, noEstimate, units.METRIC)).slice(1, 2)],
+  tankOf(8460, 640).left?.minutes < 3],
   [[false, `${(6700).toLocaleString()} / ${(9300).toLocaleString()} L · 5.2 t`, "Filling at about 650 L/min"], [true, undefined], true, true, true,
-    [["full", "≈ 1", "min", "until full", true]]]);
+    true]);
 
 // the estimate: litres × mass ÷ area, only while the tank rises with the pipe in
 const estStore = createStore();
@@ -1526,11 +1516,10 @@ check("harvester screen: yield estimate starts again in another vehicle", est.ge
 const stats = (perMin, u = units.METRIC, v = vOf()) => harv.combineStats(v, perMin, undefined, u).map((s) => [s.id, s.value, s.unit]);
 check("harvester screen: throughput and units: t/h from the last minute; ac and t/ac; mph", [
   stats(650), stats(undefined).slice(1, 2), stats(650, units.METRIC, { ...vOf(), fills: [{ level: 1, capacity: 9300 }] }).slice(1, 2),
-  stats(650, ACRES), ro(harv.bandReadouts(vOf(), harvCab(), 650, noEstimate, MILES)).slice(3)],
+  stats(650, ACRES)],
   [[["yield", "8.4", "t/ha"], ["throughput", "30.4", "t/h"], ["run", "2.41", "ha"], ["total", "48.60", "ha"]],
     [["throughput", "0", "t/h"]], [["throughput", "–", "t/h"]],
-    [["yield", "3.4", "t/ac"], ["throughput", "30.4", "t/h"], ["run", "5.96", "ac"], ["total", "120.09", "ac"]],
-    [["speed", "4.2", "mph", "limit 6 mph", false]]]);
+    [["yield", "3.4", "t/ac"], ["throughput", "30.4", "t/h"], ["run", "5.96", "ac"], ["total", "120.09", "ac"]]]);
 
 // before the rate has 20 s of history: rising says it fills, so "measuring…"
 const riseStore = createStore();
@@ -1543,11 +1532,10 @@ const riseEarly = [riseRates.rate(20, riseFill, 0), riseRates.rising(20, riseFil
 for (let i = 4; i < 12; i++) { riseNow = i * 1000; riseAt(6730); }
 check("harvester screen: measuring: rising before there's a rate, not once the level stops", [riseEarly,
   riseRates.rising(20, riseFill, 0), riseRates.rising(99, riseFill, 0)], [[undefined, true], false, false]);
-check("harvester screen: measuring: until full and throughput while the rate is measured", [
-  ro(harv.bandReadouts(vOf(), harvCab(), undefined, noEstimate, units.METRIC, true)).slice(1, 2),
+check("harvester screen: measuring: throughput while the rate is measured", [
   harv.combineStats(vOf(), undefined, undefined, units.METRIC, true).slice(1, 2).map((s) => [s.value, s.sub]),
   harv.combineStats(vOf(), undefined, undefined, units.METRIC, false).slice(1, 2).map((s) => [s.value, s.sub])],
-  [[["full", "–", "", "measuring…", false]], [["–", "measuring…"]], [["0", "last minute"]]]);
+  [[["–", "measuring…"]], [["0", "last minute"]]]);
 
 // the tiles: the state is the button
 const tileStore = createStore();
@@ -1575,62 +1563,28 @@ check("harvester screen: tiles show the state, light as specified and send their
       ["tool.fold", 1, 21]],
     ["Thresher", "Pipe", "Straw", "Header", "Fold"]]);
 
-// the widgets, with a steady 640 L a minute
-const harvS = createStore();
-const fixedRate = { rate: () => 640, rising: () => true, area: () => undefined };
-const hBand = harv.harvestBand(harvS, { rates: fixedRate });
-const hCombine = harv.combineCard(harvS, { rates: fixedRate, send: () => Promise.resolve({ ok: true }) });
-const hHeader = harv.headerCard(harvS, { send: () => Promise.resolve({ ok: true }) });
-harvS.set("vehicles", harvVehicles({ level: 8460 }));
-harvS.set("cab", harvCab({ straw: { swath: true } }));
-const roShown = () => [...hBand.querySelectorAll(".harv-ro")].map((r) =>
-  `${r.dataset.ro}:${q(r, "b")}${q(r, "span")}:${q(r, "small")}${r.dataset.alert === "true" ? ":alert" : ""}`);
-check("harvester screen: the band, the Combine card and the Header card, nearly full", [
-  q(hBand, ".harv-job"), q(hBand, ".harv-rig"), roShown(),
-  q(hCombine, ".harv-card-name"), q(hCombine, ".harv-card-sub"), q(hCombine, ".harv-chip"), hCombine.querySelector(".harv-chip").dataset.state,
-  q(hCombine, ".harv-tank-name"), q(hCombine, ".harv-tank-pct"), hCombine.querySelector(".fill-meter").dataset.level,
-  hCombine.querySelector(".harv-call").hidden, q(hCombine, ".harv-tank-litres"),
-  [...hCombine.querySelectorAll(".harv-stat small")].map((e) => e.textContent), q(hCombine, ".harv-wear b"),
-  q(hHeader, ".harv-card-name"), q(hHeader, ".harv-lift b"),
-  // spec 0001 revision 3: the compact card, Width, Limit and Wear as small stat tiles, no rows
-  [...hHeader.querySelectorAll(".harv-small-stat")].map((s) => `${q(s, ".harv-cap")}:${q(s, "b")}`),
-  hHeader.querySelectorAll(".harv-row, .harv-wear, .harv-bar-labels").length,
-  hHeader.querySelector(".control-tiles").dataset.short, hHeader.querySelectorAll(".control-tile:not([hidden])").length],
-  ["Harvesting · Wheat", "Big Combine with Cutter 9",
-    ["tank:91%:grain tank", "full:≈ 1min:until full:alert", "yield:8.4t/ha:yield", "speed:6.8km/h:limit 10 km/h"],
-    "Big Combine", "Combine", "Harvesting", "active", "Grain tank · Wheat", "91", "warn", false, `${(8460).toLocaleString()} / ${(9300).toLocaleString()} L · 6.6 t`,
-    ["92% of potential", "last minute", "since you got in", "this combine"], "2%",
-    "Cutter 9", "Lowered", ["Width:7.6 m", "Limit:10 km/h", "Wear:1%"], 0, "true", 2]);
-harvS.set("vehicles", harvVehicles({ level: 544, speed: 0, header: false, pf: false, run: 0.02 }));
-harvS.set("cab", harvCab({ turnedOn: false, header: false }));
-check("harvester screen: standing, no header, no Precision Farming", [
-  q(hBand, ".harv-job"), q(hBand, ".harv-rig"), q(hCombine, ".harv-chip"), hCombine.querySelector(".harv-chip").dataset.state,
-  hCombine.querySelector(".fill-meter").dataset.level, hCombine.querySelector(".harv-call").hidden,
-  q(hCombine, '.harv-stat[data-stat="yield"] small'), q(hHeader, ".harv-card-name"), hHeader.dataset.empty],
-  ["Standing", "Big Combine", "Standing", "", "", true, "estimate, no Precision Farming", "No header", "true"]);
-
 const appI = document.createElement("div");
 renderTheme(THEMES[0], appI, createStore(), createMapFrame(createStore()));
-// the theme's Harvester screen: the band and the two cards; Lights and Drive
-// in the column, no Harvester group, no Show on map, no Unload anywhere
+// revision 4: the theme's Harvester screen is one page (A · Three cards): the
+// band, the tank, map and trailer cards, the timeline, one row of tiles; the
+// speed with the header's limit in the readout; Lights and Drive in the
+// column, no Harvester group, no Show on map, no Unload anywhere; the old
+// Combine and Header cards and the field panel gone
 const harvScreen = appI.querySelector('.screen[data-screen="harvester"]');
 const harvGroups = [...harvScreen.querySelectorAll(".control-column .control-group")];
-check("theme: the Harvester screen's slots and its column", [
-  ["harv-band", "harv-combine", "harv-header", "rig-band", "impl-details", "show-on-map"]
+check("theme: the Harvester screen's page, its readout and its column (revision 4)", [
+  ["harv-page", "harv-band", "harv-tank-card", "harv-map-card", "harv-trailer-card", "harv-timeline",
+    "harv-combine", "harv-header", "field-panel", "rig-band", "impl-details", "show-on-map"]
     .map((c) => !!harvScreen.querySelector(`.${c}`)),
   harvGroups.map((g) => q(g, ".control-group-label")),
   [...harvGroups[1].querySelectorAll(".control-label")].map((e) => e.textContent),
   [...harvScreen.querySelectorAll(".control-label")].filter((e) => /unload/i.test(e.textContent)).length,
-  [...harvScreen.querySelectorAll(".control-tile")].map((t) => t.dataset.tile)],
-  [[true, true, true, false, false, false], ["Lights", "Drive"], ["Cruise −", "Cruise", "Cruise +", "Engine", "AI worker", "Attach"], 0,
-    ["thresher", "pipe", "straw", "header", "fold"]]);
-// spec 0001 revision 3: the field panel under the Header card, the compact
-// variant (no Needs row: the field you harvest needs harvesting)
-const harvSlots = [...harvScreen.querySelectorAll('.slot-group[data-group="harvester"] > .slot > *')];
-check("harvester screen: field panel: under the Header card, without the Needs row", [
-  harvSlots.map((e) => ["harv-band", "harv-combine", "harv-header", "field-panel"].find((c) => e.classList.contains(c))), harvScreen.querySelector(".field-panel")?.dataset.variant,
-  !!harvScreen.querySelector(".field-panel .field-needs"), !!appI.querySelector('.screen[data-screen="vehicle"] .field-panel .field-needs')],
-  [["harv-band", "harv-combine", "harv-header", "field-panel"], "compact", false, true]);
+  [...harvScreen.querySelectorAll(".control-tile")].map((t) => t.dataset.tile),
+  harvScreen.querySelector(".harv-tiles")?.dataset.short,
+  !!appI.querySelector('.tab-readout[data-screen="harvester"] .harvest-speed')],
+  [[true, true, true, true, true, true, false, false, false, false, false, false], ["Lights", "Drive"],
+    ["Cruise −", "Cruise", "Cruise +", "Engine", "AI worker", "Attach"], 0,
+    ["thresher", "header", "pipe", "fold", "straw", "detach"], "true", true]);
 // specs/0012: the Map screen's column has Lights and Drive; the Implement
 // group went (a tool is worked from its card)
 const mapGroups = [...appI.querySelectorAll('.screen[data-screen="map"] .control-column .control-group')];
@@ -3526,6 +3480,8 @@ const tileWidths = tileEls.map((t) => t.getBoundingClientRect().width);
 const stripFilled = [...tileEls, ...vscreen.querySelectorAll(".veh-strip .rig-link")]
   .reduce((sum, el) => sum + el.getBoundingClientRect().width, 0);
 const selTile = /** @type {HTMLElement} */ (vscreen.querySelector('.rig-tile[data-selected="true"]'));
+// its ring as it ends, not partway through the palette's 0.18 s transition (night to day just above)
+selTile.style.transition = "none";
 const mowCards = [...vscreen.querySelectorAll(".tool-card")];
 const cardLook = (c) => [tcs(c).boxShadow, tcs(c).borderTopColor, tcs(c).backgroundImage, tcs(c).outlineStyle].join("|");
 check("calm: the page: the strip alone, its tiles share its width; the selected tool's tile is where you are, its card isn't", [
@@ -3561,9 +3517,10 @@ check("calm: the column: All tools under Drive with two working tools (the All r
   [["Lights", "Drive", "All tools"], rigFix.mowers.expect.all, 3, ["Lights", "Drive"]]);
 const readoutOf = (id) => [...lapp.querySelectorAll(`.tab-readout[data-screen="${id}"] > *`)].map((e) => e.title);
 const SIX = ["Speed", "Gear", "Fuel", "DEF", "Wear", "Engine temp"];
-check("calm: the readout: the Vehicle and Loader pages list speed, gear, fuel, DEF, wear and engine temperature", [
-  readoutOf("vehicle"), readoutOf("loader"), THEMES[0].screens.filter((s) => s.readout?.length).map((s) => s.id)],
-  [SIX, SIX, ["map", "vehicle", "loader"]]);
+check("calm: the readout: the Vehicle, Loader and Harvester pages list speed, gear, fuel, DEF, wear and engine temperature "
+  + "(the Harvester page's speed with the header's limit, spec 0001 revision 4)", [
+  readoutOf("vehicle"), readoutOf("loader"), readoutOf("harvester"), THEMES[0].screens.filter((s) => s.readout?.length).map((s) => s.id)],
+  [SIX, SIX, SIX, ["map", "vehicle", "loader", "harvester"]]);
 
 // specs/0013 revision 7: Also attached over the field panel with cards, at
 // the top of the tools column without, at the bottom with three cards; a
@@ -5490,13 +5447,15 @@ check("harvest deck panels: in the page: the tank's time to full and rate, the t
   hdQ('.hd-top-box[data-box="job"]').textContent],
   ["Time to full", "5:05", "65 % · 6.0 kL", "+650 L/min", "false", "Alongside · 9 m", "1.4", "Pipe in · not over it",
     ["call", "laneEnd", "full"], "trailer", "HarvWheat"]);
-const hdWrong = () => ["thresher", "header", "pipe", "fold", "straw"].map((id) =>
+const hdWrong = () => ["thresher", "header", "pipe", "fold", "straw", "detach"].map((id) =>
   /** @type {HTMLElement|null} */ (hdDeck.querySelector(`.hd-keys [data-tile="${id}"]`))?.dataset.wrong);
 const hdKeyWords = () => [...hdDeck.querySelectorAll(".hd-keys .control:not([hidden])")].map((k) =>
   [k.querySelector(".control-label")?.textContent, k.querySelector(".control-value")?.textContent]);
+// spec 0001 revision 4: a sixth key, DETACH, naming what goes; no notes on keys with words only
 check("harvest deck panels: the machine's keys in words, none wrong while harvesting with the pipe in",
-  [hdKeyWords(), hdWrong(), hdDeck.querySelectorAll(".hd-keys .icon").length],
-  [[["Thresher", "On"], ["Header", "Lowered"], ["Pipe", "In"], ["Fold", "Unfolded"]], ["false", "false", "false", "false", "false"], 0]);
+  [hdKeyWords(), hdWrong(), hdDeck.querySelectorAll(".hd-keys .icon").length, hdDeck.querySelectorAll(".hd-keys .control-note:not(:empty)").length],
+  [[["Thresher", "On"], ["Header", "Lowered"], ["Pipe", "In"], ["Fold", "Unfolded"], ["Detach", "Cutter 9"]],
+    ["false", "false", "false", "false", "false", "false"], 0, 0]);
 hdStore.set("cab", hdCab({ steering: hdSteer, pipeOut: true }));
 const hdPipeOut = hdWrong();
 const hdPipeLine = hdQ(".hd-trl-pipe").textContent;
@@ -5508,9 +5467,9 @@ hdStore.set("cab", hdCab({ steering: hdSteer, lowered: false }));
 hdStore.set("vehicles", hdVehicles());
 check("harvest deck panels: a key's wrong state: the pipe out with no trailer under it; out while unloading is normal; "
   + "the header raised while threshing on the move", [hdPipeOut, hdPipeLine, hdUnloading, hdWrong()],
-  [["false", "false", "true", "false", "false"], "Pipe out · no trailer under it",
-    [["false", "false", "false", "false", "false"], "Unload", "Pipe over it · flowing", "over", "Auto · Close"],
-    ["false", "true", "false", "false", "false"]]);
+  [["false", "false", "true", "false", "false", "false"], "Pipe out · no trailer under it",
+    [["false", "false", "false", "false", "false", "false"], "Unload", "Pipe over it · flowing", "over", "Auto · Close"],
+    ["false", "true", "false", "false", "false", "false"]]);
 hdQ('.hd-keys [data-tile="pipe"]').dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
 check("harvest deck panels: a key sends what the Harvester screen's tile sends", hdSent.slice(-1), [["tool.pipe", 1]]);
 const hdSpeed = hd.harvestSpeed(hdStore);
@@ -5552,6 +5511,195 @@ const hdShort = hdLong();
 hdStore.set("vehicles", hdVehicles({ level: 100 }));
 check("harvest deck panels: a time of 10:00 or more is marked long (a size smaller, to fit the column)", [hdShort, hdLong()],
   [["5:05", "false"], ["14:09", "true"]]);
+hdStore.set("vehicles", hdVehicles());
+
+// --- spec 0001 revision 4: the header wherever it is, the six tiles, the New Holland page ---------------------
+
+// the combine (20) towing its header: on its trailer (30, the header 21 on its dynamic mount: carried),
+// or on its own wheels (21, behind); the combine folds itself (the fold key on it)
+const towCab = (/** @type {"trailer"|"transport"} */ where, /** @type {any} */ o = {}) => ({
+  inVehicle: true, implements: [], steering: o.steering, keys: { pipe: 20, straw: 20, turnOn: 20, fold: 20 },
+  rig: [{ id: 20, name: "Big Combine", depth: 0, selectable: true, selected: true, pipe: { out: false, moving: false },
+    discharging: false, turnedOn: true, canTurnOn: true, foldable: true, unfolded: false, foldMoving: false },
+  where === "trailer"
+    ? { id: 30, name: "Header Trailer", depth: 1, side: "rear", joint: "cutterTrailer", selectable: true, can: ["detach"],
+      canNow: { detach: true } }
+    : { id: 21, name: "Cutter 9", depth: 1, side: "rear", joint: "trailer", selectable: true, can: ["detach", "fold"],
+      canNow: { detach: true }, foldable: true, unfolded: false, foldMoving: false }] });
+const towVehicles = (/** @type {"trailer"|"transport"} */ where, /** @type {any} */ o = {}) => {
+  const base = harvVehicles({ header: false, speed: o.speed ?? 0, level: o.level ?? 6000 });
+  Object.assign(base.vehicles[0], { x: 100, z: 0, heading: 90, harvest: { trailers: [], pipe: { over: false, discharging: false } },
+    implements: where === "trailer" ? [{ id: 30, name: "Header Trailer", category: "cutterTrailers" }]
+      : [{ id: 21, name: "Cutter 9", category: "cutters", speedLimit: 10, workWidth: 7.6 }],
+    carried: where === "trailer" && o.empty !== true ? [{ id: 21, name: "Cutter 9" }] : [] });
+  return base;
+};
+const towV = (/** @type {"trailer"|"transport"} */ where, /** @type {any} */ o = {}) => towVehicles(where, o).vehicles[0];
+const rigWords = (/** @type {any} */ cab, /** @type {any} */ v) => {
+  const r = harv.harvestRig(cab, v);
+  return [r.where, r.header?.id, r.towed?.id, r.headerName];
+};
+check("revision 4: the header on the front, on its trailer (rear, cutterTrailer, carried), on its own wheels (rear, a header), none; "
+  + "an empty header trailer is none", [
+  rigWords(harvCab(), vOf()), rigWords(towCab("trailer"), towV("trailer")), rigWords(towCab("transport"), towV("transport")),
+  rigWords(harvCab({ header: false }), vOf({ header: false })), rigWords(towCab("trailer"), towV("trailer", { empty: true }))],
+  [["front", 21, undefined, "Cutter 9"], ["trailer", undefined, 30, "Cutter 9"], ["transport", undefined, 21, "Cutter 9"],
+    [undefined, undefined, undefined, undefined], [undefined, undefined, undefined, undefined]]);
+check("revision 4: the band's rig line says where the header is", [
+  harv.rigLine(vOf(), harvCab()), harv.rigLine(towV("trailer"), towCab("trailer")), harv.rigLine(towV("transport"), towCab("transport")),
+  harv.rigLine(vOf({ header: false }), harvCab({ header: false }))],
+  ["Big Combine with Cutter 9", "Big Combine · Cutter 9 on its trailer", "Big Combine · Cutter 9 behind, transport", "Big Combine"]);
+
+// the six tiles: what each shows (tile:value:state:inert:note), what a tap sends
+const HARV_TILES = ["thresher", "header", "pipe", "fold", "straw", "detach"];
+const tileWords = (/** @type {Element} */ el) => [...el.querySelectorAll(".control-tile:not([hidden])")].map((t) =>
+  `${/** @type {HTMLElement} */ (t).dataset.tile}:${q(t, ".control-value")}:${/** @type {HTMLElement} */ (t).dataset.state}:`
+  + `${/** @type {HTMLElement} */ (t).dataset.inert ?? ""}:${q(t, ".control-note") ?? ""}`);
+const tapTile = (/** @type {Element} */ el, /** @type {string} */ id) =>
+  el.querySelector(`[data-tile="${id}"]`)?.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+const harvTileStore = (/** @type {any} */ vehicles, /** @type {any} */ cab) => {
+  const s = createStore();
+  /** @type {any[]} */
+  const sent = [];
+  const el = controlTiles(HARV_TILES, s, async (a, v, t) => { sent.push([a, v, t]); return { ok: true }; });
+  s.set("vehicles", vehicles);
+  s.set("cab", cab);
+  return { s, el, sent };
+};
+const towT = harvTileStore(towVehicles("trailer"), towCab("trailer"));
+const towShown = tileWords(towT.el);
+const towInert = towT.el.querySelector('[data-tile="header"]')?.getAttribute("aria-disabled");
+tapTile(towT.el, "header");
+tapTile(towT.el, "fold");
+tapTile(towT.el, "detach");
+check("revision 4: the header on its trailer: Header 'On trailer', not a button; Fold the combine's own, its note naming it; "
+  + "Detach the trailer, 'Unhook from' the combine", [towShown, towInert, towT.sent],
+  [["thresher:On:on::", "header:On trailer:unavailable:true:", "pipe:In:off::", "fold:Folded:off::on Big Combine",
+    "detach:Trailer:off::Unhook from Big Combine"], "true", [["tool.fold", 0, 20], ["implement.detach", 30, undefined]]]);
+const wheelT = harvTileStore(towVehicles("transport"), towCab("transport"));
+const wheelShown = tileWords(wheelT.el);
+tapTile(wheelT.el, "detach");
+check("revision 4: the header on its own wheels: Header 'Transport'; Detach the header", [wheelShown, wheelT.sent],
+  [["thresher:On:on::", "header:Transport:unavailable:true:", "pipe:In:off::", "fold:Folded:off::on Big Combine",
+    "detach:Cutter 9:off::Unhook from Big Combine"], [["implement.detach", 21, undefined]]]);
+const frontT = harvTileStore(harvVehicles(), harvCab());
+const frontShown = tileWords(frontT.el);
+tapTile(frontT.el, "detach");
+const refusedCab = harvCab();
+Object.assign(refusedCab.rig[1], { canNow: { detach: false }, whyNot: { detach: "Raise it first" } });
+const refusedT = harvTileStore(harvVehicles(), refusedCab);
+const refusedTile = /** @type {HTMLElement} */ (refusedT.el.querySelector('[data-tile="detach"]'));
+tapTile(refusedT.el, "detach");
+check("revision 4: the header on the front: Fold on it; Detach unhooks it; faded with the game's reason while it refuses", [
+  frontShown, frontT.sent, refusedTile.dataset.state, refusedTile.title, refusedT.sent],
+  [["thresher:On:on::", "header:Down:on::", "pipe:In:off::", "fold:Unfolded:off::on Cutter 9", "detach:Cutter 9:off::Unhook from Big Combine"],
+    [["implement.detach", 21, undefined]], "unavailable", "Raise it first", []]);
+check("revision 4: the readout's speed: the header's limit only while it's on the front", [
+  hd.harvestSpeed(frontT.s).textContent, hd.harvestSpeed(towT.s).textContent, hd.harvestSpeed(frontT.s, /** @type {any} */ ({ variant: "readout" })).textContent,
+  hd.harvestSpeed(frontT.s, /** @type {any} */ ({ variant: "readout" })).className],
+  ["km/h6.8≤ 10", "km/h0.0", "6.8km/h≤ 10", "widget-readout harvest-speed"]);
+
+// the trailer card's line (the Loader page's fill line, standing up): % of the trailer, bottom to top
+const lineWords = (/** @type {any} */ l) => [xpRound(l.mass), l.ticks.map((/** @type {number} */ t) => xpRound(t)), xpRound(l.stop),
+  l.now && [xpRound(l.now.from), xpRound(l.now.to), l.now.label, l.now.over], l.rest && [xpRound(l.rest.from), xpRound(l.rest.to), l.rest.label]];
+check("revision 4: the trailer's line: the mass, the next tank, what's left after it in tanks, the stop at the Trailer Fill Limit",
+  lineWords(hd.trailerLine({ fill: { level: 11400, capacity: 30000, limit: 29233, fillType: "wheat" }, tank: { level: 6000, capacity: 14500 },
+    flowing: false })),
+  [38, [], 97.4, [38, 86.3, "1 tank", false], [86.3, 97.4, "0.2"]]);
+check("revision 4: the trailer's line unloading: a foot tick per tankful in it, 'This tank', the rest to the top", lineWords(hd.trailerLine({
+  fill: { level: 9000, capacity: 20000 }, tank: { level: 3000, capacity: 4000 }, flowing: true })),
+  [45, [20, 40], 100, [45, 60, "This tank", false], [60, 100, "2.0"]]);
+check("revision 4: the trailer's line: this tank won't all fit: over (orange), nothing left; at its limit: no next tank", [
+  lineWords(hd.trailerLine({ fill: { level: 18000, capacity: 20000 }, tank: { level: 3000, capacity: 4000 }, flowing: true })),
+  lineWords(hd.trailerLine({ fill: { level: 19400, capacity: 20000, limit: 19400, maxReached: true }, tank: { level: 3000, capacity: 4000 },
+    flowing: false }))],
+  [[90, [20, 40, 60, 80], 100, [90, 100, "This tank", true], undefined], [97, [20, 40, 60, 80], 97, undefined, undefined]]);
+
+// the New Holland page (widgets/harvestCards.js): the combine on lane 1, a trailer alongside
+const hc = await import("./src/widgets/harvestCards.js");
+const hcStore = createStore();
+/** @type {((w: number, h: number) => void)[]} */
+const hcSizes = [];
+const hcRates = /** @type {any} */ ({ rate: () => 650, range: () => [600, 700], rising: () => true });
+const hcKept = new Map();
+const hcPage = hc.harvestCards(hcStore, /** @type {any} */ ({ rates: hcRates, now: () => 0, send: async () => ({ ok: true }),
+  storage: { getItem: (/** @type {string} */ k) => hcKept.get(k) ?? null, setItem: (/** @type {string} */ k, /** @type {string} */ v) => hcKept.set(k, v) },
+  watchSize: (/** @type {Element} */ _el, /** @type {any} */ cb) => hcSizes.push(cb),
+  coverage: { trails: () => [], percent: () => 31, version: () => 0, points: () => 0 } }));
+const hcQ = (/** @type {string} */ s) => /** @type {HTMLElement} */ (hcPage.querySelector(s));
+const hcRo = () => [...hcPage.querySelectorAll(".harv-ro")].map((r) => `${q(r, "span")}:${q(r, "b")}`);
+const hcTrl = { harvest: { trailers: [hdTrl(40, 9, 7000)], pipe: { over: false, discharging: false } },
+  others: [{ id: 40, name: "Fliegl ASW 271", x: 100, z: -8 }] };
+hcStore.set("field_outlines", { fields: [{ id: 23, points: hfCourse.boundary }] });
+hcStore.set("cab", hdCab());
+hcStore.set("vehicles", hdVehicles(hcTrl));
+hcSizes[0](560, 300);
+hcSizes[1](850, 40);
+check("revision 4, New Holland page: the band: the job, the rig, Steering, the field's trail share, the yield without a contract", [
+  q(hcPage, ".harv-job"), q(hcPage, ".harv-rig"), hcRo(), hcQ('.harv-ro[data-ro="deal"]').dataset.lim],
+  ["Harvesting · Wheat", "Big Combine with Cutter 9", ["Steering:No course", "Field 23:≈ 31 %", "Yield · 30.4 t/h:8.4 t/ha"], "false"]);
+check("revision 4, New Holland page: the tank card: its %, the time to full, the litres and the rate; no call yet", [
+  q(hcPage, ".harv-tank-pct"), q(hcPage, ".harv-tank-time"), q(hcPage, ".harv-tank-litres"), q(hcPage, ".harv-tank-rate"),
+  hcQ(".harv-pill").hidden, hcQ(".harv-vg").dataset.warn, hcQ(".harv-vg-call").hidden],
+  ["65", "Full ≈ 5:05", `${(6000).toLocaleString()} / ${(9300).toLocaleString()} L`, "650 L/min", true, "false", false]);
+check("revision 4, New Holland page: the trailer card: who and where, the line (its mass, 1 tank, what's left), the count, "
+  + "In it and Stops at, the pipe", [
+  q(hcPage, ".harv-trl-name"), q(hcPage, ".harv-trl-where"), hcQ(".harv-trailer-card").dataset.state,
+  q(hcPage, ".harv-fl-mass"), q(hcPage, ".harv-fl-now"), q(hcPage, ".harv-fl-rest"), hcPage.querySelectorAll(".harv-fl-tick").length,
+  q(hcPage, ".harv-count-big"), q(hcPage, ".harv-count-unit"), q(hcPage, ".harv-count-sub"),
+  [...hcPage.querySelectorAll(".harv-trl-row")].map((r) => `${q(r, "span")}:${q(r, "b")}`), q(hcPage, ".harv-pipe-text")],
+  ["Fliegl ASW 271", "Alongside · 9 m", "alongside", "35%", "1 tank", "0.4", 0, "1.4", "tanks of room", "≈ 20 min of crop",
+    [`In it:${(7000).toLocaleString()} L`, `Stops at:${(20000).toLocaleString()} L`], "Pipe in · not over it"]);
+check("revision 4, New Holland page: the map card's head and foot, the six tiles in one short row", [
+  q(hcPage, ".harv-map-field"), hcPage.querySelectorAll(".harv-map-card .hd-view-key").length, q(hcPage, ".hd-tag"), q(hcPage, ".hd-orient"),
+  [...hcPage.querySelectorAll(".harv-tiles .control-tile")].map((t) => /** @type {HTMLElement} */ (t).dataset.tile),
+  [...hcPage.querySelectorAll(".harv-tiles .control-tile:not([hidden])")].map((t) => /** @type {HTMLElement} */ (t).dataset.tile),
+  hcQ(".harv-tiles").dataset.short],
+  ["Field 23", 3, "Auto · Field", "North up", HARV_TILES, ["thresher", "header", "pipe", "fold", "detach"], "true"]);
+hcStore.set("cab", hdCab({ steering: hdSteer }));
+hcStore.set("steering_course", hfCourse);
+check("revision 4, New Holland page: with a course: the lane, lanes across, the timeline's marks, the trailer's room a stretch "
+  + "with its mark (past 12 min: an arrow, its words turned back before it)", [
+  hcRo()[0], q(hcPage, ".hd-orient"), [...hcPage.querySelectorAll(".harv-timeline .hd-mark")].map((m) => /** @type {HTMLElement} */ (m).dataset.mark),
+  /^Trailer full \d+:\d\d$/.test(q(hcPage, ".harv-timeline .hd-room-bar b") || ""), hcQ(".harv-timeline .hd-room-bar")?.dataset.arrow,
+  hcQ(".harv-timeline .hd-room-bar")?.dataset.end, hcQ(".harv-timeline .hd-room-bar")?.dataset.flip],
+  ["Steering:Lane 1/2", "Lanes across", ["call", "laneEnd", "full"], true, "true", "mark", "true"]);
+hcRates.recent = () => -15000;
+hcStore.set("cab", hdCab({ steering: hdSteer, pipeOut: true }));
+hcStore.set("vehicles", hdVehicles({ speed: 0, harvest: { trailers: [hdTrl(40, 4, 7000, true)], pipe: { over: true, discharging: true } },
+  others: [{ id: 40, name: "Fliegl ASW 271", x: 100, z: -6 }] }));
+check("revision 4, New Holland page: unloading: Unloading in the band, Empty in, 'This tank' on the line, Fits, Empty on the timeline, the room's words under the ticks", [
+  q(hcPage, ".harv-job"), q(hcPage, ".harv-tank-time"), q(hcPage, ".harv-trl-where"), q(hcPage, ".harv-fl-now"), q(hcPage, ".harv-count-big"),
+  q(hcPage, ".harv-count-unit"), hcQ(".harv-count-big").dataset.pill,
+  [...hcPage.querySelectorAll(".harv-timeline .hd-mark")].map((m) => /** @type {HTMLElement} */ (m).dataset.mark),
+  hcQ(".harv-timeline .hd-room-bar")?.dataset.end],
+  ["Unloading · Wheat", "Empty in 0:24", "Under pipe · 4 m", "This tank", "Fits", "this tank", "true", ["empty"], "under"]);
+hcRates.recent = undefined;
+hcStore.set("cab", hdCab({ steering: hdSteer }));
+hcStore.set("vehicles", hdVehicles());
+check("revision 4, New Holland page: none in reach while harvesting: orange, 0 in reach, full then the harvest stops", [
+  hcQ(".harv-trailer-card").dataset.state, q(hcPage, ".harv-trl-name"), q(hcPage, ".harv-trl-where"), q(hcPage, ".harv-count-big"),
+  q(hcPage, ".harv-count-unit"), /^Full in \d+:\d\d, then the harvest stops$/.test(q(hcPage, ".harv-count-sub") || ""), hcQ(".harv-fl").dataset.none],
+  ["none", "No trailer", "None within 300 m", "0", "in reach", true, "true"]);
+hcStore.set("cab", hdCab({ steering: hdSteer, turnedOn: false }));
+check("revision 4, New Holland page: standing with none in reach: not harvesting, no trailer needed, nothing due", [
+  hcQ(".harv-trailer-card").dataset.state, q(hcPage, ".harv-trl-name"), q(hcPage, ".harv-trl-where"), hcQ(".harv-empty").hidden,
+  q(hcPage, ".harv-timeline-empty"), q(hcPage, ".harv-tank-time")],
+  ["standing", "Trailer", "Not harvesting", false, "Nothing due while you aren't harvesting", "–"]);
+hcStore.set("cab", towCab("trailer", { steering: hdSteer }));
+hcStore.set("vehicles", towVehicles("trailer"));
+check("revision 4, New Holland page: the header on its trailer: the rig line, Header 'On trailer', Fold and Detach", [
+  q(hcPage, ".harv-rig"), tileWords(hcQ(".harv-tiles"))],
+  ["Big Combine · Cutter 9 on its trailer", ["thresher:On:on::", "header:On trailer:unavailable:true:", "pipe:In:off::",
+    "fold:Folded:off::on Big Combine", "detach:Trailer:off::Unhook from Big Combine"]]);
+
+// Experimental: the same header rules on its keys (words only, no notes)
+hdStore.set("cab", towCab("trailer", { steering: hdSteer }));
+hdStore.set("vehicles", towVehicles("trailer"));
+check("revision 4, Experimental: HEADER 'On trlr', FOLD the combine's own, DETACH the trailer; the readout's limit gone", [
+  hdKeyWords(), hdSpeed.textContent],
+  [[["Thresher", "On"], ["Header", "On trlr"], ["Pipe", "In"], ["Fold", "Folded"], ["Detach", "Trailer"]], "km/h0.0"]);
+hdStore.set("cab", hdCab());
 hdStore.set("vehicles", hdVehicles());
 
 // --- icons (ui/icons.js) --------------------------------------------------------

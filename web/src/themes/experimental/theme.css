@@ -593,7 +593,7 @@ button.day-clock[aria-expanded="true"]::before { box-shadow: inset 0 -5px 0 var(
 .hd-stops b { position: absolute; right: 6px; top: 22px; font: 700 13px/1 var(--x-mono); color: var(--x-amber);
   text-transform: uppercase; white-space: nowrap; }
 
-/* the machine's keys, 5 across */
+/* the machine's keys, 6 across (Detach the sixth, revision 4) */
 .hd-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; min-height: 0; }
 .hd-keys .control-label { font-size: 19px; letter-spacing: 0.06em; }
 

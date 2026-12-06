@@ -8,7 +8,7 @@ import { alerts, connection, protocolError } from "./status.js";
 import { loadCard, rigStrip, sessionLog, sessionStrip, targetCard } from "./vehicleScreen.js";
 import { toolCards, toolsAll, toolsAlso } from "./vehicleTools.js";
 import { fieldPanel } from "./fieldPanel.js";
-import { combineCard, harvestBand, headerCard } from "./harvesterScreen.js";
+import { harvestCards } from "./harvestCards.js";
 import { fullscreen } from "./screen.js";
 import { contractsScreen } from "./contractsScreen.js";
 import { gpsScreen } from "./gpsScreen.js";
@@ -33,14 +33,13 @@ export const WIDGETS = {
   toolCards,
   toolsAlso,
   fieldPanel,
-  harvestBand,
-  combineCard,
-  headerCard,
+  // the Harvester page (spec 0001 revision 4)
+  harvestCards,
   fullscreen,
   contractsScreen,
   gpsScreen,
   steeringSettings,
-  // the experimental theme (specs/0023)
+  // the experimental theme (specs/0023); harvestSpeed is both themes' readout
   harvestDeck,
   harvestSpeed,
   notDesigned,

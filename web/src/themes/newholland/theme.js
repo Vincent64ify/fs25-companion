@@ -94,23 +94,14 @@ export default {
       readout: VEHICLE_READOUT,
     },
     {
-      // the Vehicle tab's other page, for a combine (specs/0001): the band
-      // over the Combine card (1.62fr) and, beside it, the Header card over
-      // the field panel (1fr; revision 3: rows 88 | auto | 1fr), then the
-      // column with Lights and Drive; the cards' tiles are the combine's and
-      // the header's buttons. The field panel is the Vehicle page's without
-      // its Needs row (the field you harvest needs harvesting).
+      // the Vehicle tab's other page, for a combine (specs/0001 revision 4,
+      // A · Three cards): the band, then the tank, map and trailer cards,
+      // the timeline and one row of tiles (the combine's and the header's
+      // buttons, Detach for the header wherever it is), then the column with
+      // Lights and Drive; the readout's speed carries the header's limit
       id: "harvester", label: "Harvester", icon: "harvester", tab: "vehicle", choice: "Harvester", when: "harvester",
-      slots: [
-        { group: "harvester", slots: [
-          { widget: "harvestBand" },
-          { widget: "combineCard" },
-          { widget: "headerCard" },
-          { widget: "fieldPanel", variant: "compact" },
-        ] },
-        // the header's buttons are on its card; Attach is in Drive
-        { controls: true },
-      ],
+      slots: [{ widget: "harvestCards" }, { controls: true }],
+      readout: [{ widget: "harvestSpeed", variant: "readout" }, ...VEHICLE_READOUT.slice(1)],
     },
     {
       // GPS (specs/0021): the field the game's Steering Assist built lanes
