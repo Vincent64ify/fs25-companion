@@ -258,7 +258,9 @@ follows about the band is how it was.
     then the Loads card full width. No On the loader, no Target;
   - **Harvester**: spec 0001.
 - **The pick** (Screen for what I drive, on by default):
-  - Harvester for a combine;
+  - Harvester for a combine, whatever it tows or carries (a header
+    trailer holds its header on a dynamic mount, which reads like forks
+    with something on them);
   - Loader when the vehicle is a loader machine (its shop category says
     loader, telehandler, skid steer or forklift, but not a loader wagon;
     else its type name: wheelLoader, teleHandler, skidSteer, forklift),
@@ -1053,3 +1055,9 @@ Live check, revision 2 (no mod change: reload the dashboard):
   Pöttinger stays one group, "Full · 2 bags"); a group under 0.1 t gives
   litres. 2 new checks in `web/test.html` (563, all green), seen failing
   first as the game showed.
+- 2026-12-06: a combine towing its header on a trailer got the Loader
+  page (the trailer's dynamic mount holds the header, so it read as
+  carried and as forks). `hasLoader` is false for a combine now, web
+  only. 1 new check in `web/test.html` (564, all green), seen failing
+  first. Not checked in game yet: the Harvester page with the header on
+  its trailer (spec 0001's next revision).

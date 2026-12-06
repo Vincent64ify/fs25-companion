@@ -76,11 +76,12 @@ export function carriedOf(v) {
  * its shop category, else its type name), or a loader's tool is in the rig
  * (a bucket, forks, a hook or bigbag lifter, a bale grab), or something
  * hangs on it. A front loader with no tool isn't: it stays on while you
- * pull a trailer.
+ * pull a trailer. A combine never is: a header trailer holds its header
+ * on a dynamic mount, as forks hold a pallet.
  * @param {Vehicle|undefined} v
  */
 export function hasLoader(v) {
-  if (!v) return false;
+  if (!v || vehicleKind(v) === "harvester") return false;
   return vehicleKind(v) === "loader" || carriedOf(v).length > 0 || loaderTools(v).length > 0;
 }
 

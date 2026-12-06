@@ -2312,6 +2312,15 @@ check("loader pick", [merlo, l90h, { ...l90h, typeName: undefined, category: "wh
   undefined].map((v) => vsc.hasLoader(v)),
   [true, true, true, true, true, true, true, true, false, false, false, false, false, false]);
 
+// a combine towing its header on a trailer: the trailer holds the header
+// on a dynamic mount, so the mod sends it as carried, and the trailer's
+// type name can read like forks; still Harvester, never Loader
+const headerTrailer = { id: 3, name: "Header trailer", category: "cutterTrailers", typeName: "dynamicMountAttacherTrailer", depth: 1 };
+const towing = { ...combine, implements: [headerTrailer],
+  carried: [{ id: 4, name: "VARIO 930", pallet: false, bigBag: false, fills: [] }] };
+check("loader pick: a combine towing its header is no loader", [vsc.hasLoader(towing), vsc.hasLoader({ ...towing, carried: [] }),
+  vsc.hasLoader({ ...combine, implements: [headerTrailer] })], [false, false, false]);
+
 // when the pick runs: inside the Vehicle tab only, at once; a page chosen
 // from the tab's menu stays until the pick changes; off in Settings
 const pickS = createStore();
