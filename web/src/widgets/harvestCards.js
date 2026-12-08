@@ -242,15 +242,12 @@ export function harvestCards(store, opts = {}) {
     const roomBar = !r ? undefined : r.unloading
       ? { seconds: r.seconds, label: r.fits ? `After this tank · room for ${fmt(r.spare, 1)} more` : "Trailer full first" }
       : { seconds: r.seconds, label: `Trailer full ${clockText(r.seconds)}` };
-    drawTimelineMarks(lineMarks, timelineOf({ ...m.marks, room: roomBar }), axisW, LABEL_CHAR_PX);
-    // the room's label: over the axis at its end like a mark (turned back
-    // when it doesn't fit after it), or under the ticks while unloading
+    // the room's label: over the axis at its end like a mark, taking its
+    // turn with the marks' labels (after it, turned back before it, else
+    // joined after the one before), or under the ticks while unloading
+    drawTimelineMarks(lineMarks, timelineOf({ ...m.marks, room: roomBar }), axisW, LABEL_CHAR_PX, !r?.unloading);
     const bar = /** @type {HTMLElement|null} */ (lineMarks.querySelector(".hd-room-bar"));
-    if (bar && roomBar && bar.dataset.dashed !== "true") {
-      bar.dataset.end = r?.unloading ? "under" : "mark";
-      const after = axisW * (1 - parseFloat(bar.style.width) / 100);
-      bar.dataset.flip = String(after < roomBar.label.length * LABEL_CHAR_PX + 12);
-    }
+    if (bar && roomBar && bar.dataset.dashed !== "true") bar.dataset.end = r?.unloading ? "under" : "mark";
 
     // the map
     mapField.textContent = m.fieldId !== undefined ? `Field ${m.fieldId}` : "No field";

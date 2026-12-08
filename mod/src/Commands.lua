@@ -398,7 +398,8 @@ end
 
 -- what the check reads of a tool; the fold's time and direction seen live
 -- (spikes 0.0.5, 0.0.6: the time grows while folding, foldMoveDirection 1
--- folding, -1 unfolding, 0 still)
+-- folding, -1 unfolding, 0 still; the other way round on a tool whose fold
+-- runs the other way: VehicleState.foldingDirection)
 local function readings(object)
     local fold = object.spec_foldable
     local e = VehicleState.extras(object, {})
@@ -439,8 +440,9 @@ end
 local SWITCHES = { rotate = "rotated", createFields = "createFields", autoDrop = "autoDrop",
     doubledRate = "doubledRate", sprayRateAuto = "rateAuto" }
 
--- the fold moves toward folded (sign 1) or unfolded (-1)
-local function foldMoves(before, now, sign)
+-- the fold moves toward folded (want 1) or unfolded (-1)
+local function foldMoves(object, before, now, want)
+    local sign = want * VehicleState.foldingDirection(object)
     if now.foldDirection == sign then
         return true
     end
@@ -453,14 +455,14 @@ local function moved(t, now)
         if type(now.unfolded) == "boolean" and now.unfolded == not t.want then
             return true
         end
-        return foldMoves(t.before, now, t.want and 1 or -1)
+        return foldMoves(t.object, t.before, now, t.want and 1 or -1)
     elseif t.kind == "lower" then
         if now.lowered == t.want then
             return true
         end
         -- through its fold: lowering unfolds toward working, raising folds
         -- up, and getIsLowered stays true while it rises (spike 0.0.6)
-        return VehicleState.foldLowers(t.object) and foldMoves(t.before, now, t.want and -1 or 1)
+        return VehicleState.foldLowers(t.object) and foldMoves(t.object, t.before, now, t.want and -1 or 1)
     elseif t.kind == "tip" then
         return now.discharging == t.want
     elseif t.kind == "width" then
@@ -496,21 +498,22 @@ end
 
 -- whether a tool is in the asked state, or on its way there (specs/0008):
 -- want is lowered, folded, on, out or tipping. A fold moving counts by its
--- direction (1 folding, -1 unfolding; spikes 0.0.5, 0.0.6), so does a
+-- direction (VehicleState.foldingDirection folds), so does a
 -- tool that lowers through its fold (getIsLowered stays true while it
 -- rises); the pipe by the state it moves to
 local function isThere(kind, object, e, want)
     local fold = object.spec_foldable
     local direction = type(fold) == "table" and fold.foldMoveDirection or 0
     local moving = direction == 1 or direction == -1
+    local folding = VehicleState.foldingDirection(object)
     if kind == "fold" then
         if moving then
-            return direction == (want and 1 or -1)
+            return direction == (want and folding or -folding)
         end
         return type(e.unfolded) == "boolean" and e.unfolded == not want
     elseif kind == "lower" then
         if moving and VehicleState.foldLowers(object) then
-            return direction == (want and -1 or 1)
+            return direction == (want and -folding or folding)
         end
         return e.lowered == want
     elseif kind == "turnOn" then

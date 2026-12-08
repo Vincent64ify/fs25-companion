@@ -930,22 +930,45 @@ export function deckMap({ watchSize, storage, now, coverage, redraw }) {
  * and "harvest stops".
  * @param {HTMLElement} lineMarks @param {ReturnType<typeof timelineOf>} tl @param {number} axisW
  * @param {number} [charPx] a label's character, px
+ * @param {boolean} [barMark] the room bar's words sit over the axis at its end like a mark (New Holland's
+ *   page, not unloading): they take their turn with the marks' (data-side; data-flip when before its end)
  */
-export function drawTimelineMarks(lineMarks, tl, axisW, charPx = LABEL_CHAR_PX) {
-  const xs = tl.marks.map((m) => timelineAt(m.seconds) * axisW);
-  const sides = labelSides(tl.marks.map((m, i) => ({ x: xs[i], w: m.label.length * charPx })), axisW, 10, 3 * charPx);
+export function drawTimelineMarks(lineMarks, tl, axisW, charPx = LABEL_CHAR_PX, barMark = false) {
+  const barAt = barMark && tl.bar && !tl.bar.dashed ? timelineAt(tl.bar.to ?? 0) * axisW : undefined;
+  // the marks and (barMark) the bar's end, left to right; a mark before the bar's end at the same place
+  /** @type {{x: number, w: number, i: number}[]} i: the mark's index, -1 the bar */
+  const items = tl.marks.map((m, i) => ({ x: timelineAt(m.seconds) * axisW, w: m.label.length * charPx, i }));
+  if (barAt !== undefined && tl.bar) items.push({ x: barAt, w: tl.bar.label.length * charPx, i: -1 });
+  items.sort((a, b) => a.x - b.x || (a.i < 0 ? 1 : b.i < 0 ? -1 : a.i - b.i));
+  const sideList = labelSides(items, axisW, 10, 3 * charPx);
+  /** @type {Map<number, string>} */
+  const sideOf = new Map(items.map((it, k) => [it.i, sideList[k]]));
   /** @type {HTMLElement[]} */
   const els = [];
   /** @type {HTMLElement|undefined} the last label shown: a joined one's words follow it */
   let shown;
-  tl.marks.forEach((m, i) => {
+  /** @type {{side: string, joined: boolean}|undefined} the bar's words, as a mark */
+  let barWords;
+  for (const { i } of items) {
+    if (i < 0) {
+      const side = sideOf.get(-1) || "right";
+      const joined = side === "joined" && !!shown;
+      if (joined && shown && tl.bar) {
+        const more = h("span", { text: ` · ${tl.bar.label}` });
+        more.dataset.tone = tl.bar.tone;
+        shown.append(more);
+      }
+      barWords = { side, joined };
+      continue;
+    }
+    const m = tl.marks[i];
     if (m.band) {
       const band = h("i", { className: "hd-band" });
       band.style.left = `${100 * timelineAt(m.band[0])}%`;
       band.style.width = `${100 * (timelineAt(m.band[1]) - timelineAt(m.band[0]))}%`;
       els.push(band);
     }
-    const joined = sides[i] === "joined" && !!shown;
+    const joined = sideOf.get(i) === "joined" && !!shown;
     const words = h("b", { text: joined ? "" : m.label });
     if (joined && shown) {
       // in its own colour, after the label before
@@ -957,12 +980,16 @@ export function drawTimelineMarks(lineMarks, tl, axisW, charPx = LABEL_CHAR_PX) 
     el.dataset.mark = m.id;
     el.dataset.kind = m.kind;
     el.dataset.tone = m.tone;
-    el.dataset.side = sides[i];
+    el.dataset.side = sideOf.get(i) || "right";
     el.style.left = `${100 * timelineAt(m.seconds)}%`;
     els.push(el);
-  });
+  }
   if (tl.bar) {
-    const bar = h("span", { className: "hd-room-bar" }, h("i"), h("b", { text: tl.bar.label }));
+    const bar = h("span", { className: "hd-room-bar" }, h("i"), h("b", { text: barWords?.joined ? "" : tl.bar.label }));
+    if (barWords) {
+      bar.dataset.side = barWords.side;
+      bar.dataset.flip = String(barWords.side === "left");
+    }
     bar.dataset.tone = tl.bar.tone;
     bar.dataset.dashed = String(tl.bar.dashed);
     bar.dataset.arrow = String(tl.bar.arrow);

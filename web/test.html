@@ -5439,6 +5439,26 @@ check("harvest deck panels: the timeline with the trailer full: Call now, 'Trail
   empty: undefined, room: undefined })),
   [[["call", "Call now", "amber"], ["full", "Full 2:35", "magenta"]], [155, "Trailer full", "amber", true, false],
     [155, "Tank full · harvest stops"]]);
+{
+  // live (2026-12-08, CH7.70 on field 124): New Holland's "Trailer full 9:10"
+  // over the axis ran into "Full 5:32"; as a mark it takes its turn with
+  // the others: after its end, turned back before it, else joined
+  const tlFull = hd.timelineOf({ call: 248, callPassed: false, inReach: true, laneEnd: undefined, edge: undefined, full: 332,
+    band: undefined, empty: undefined, room: { seconds: 550, label: "Trailer full 9:10" } });
+  const lm = document.createElement("div");
+  hd.drawTimelineMarks(lm, tlFull, 560, 7.6, true);
+  const bar = /** @type {HTMLElement} */ (lm.querySelector(".hd-room-bar"));
+  check("harvest deck panels: the room's words as a mark: joined after Full when neither side has room", [
+    q(lm, '.hd-mark[data-mark="full"] b'), q(bar, "b"), bar.dataset.side, bar.dataset.flip],
+    ["Full 5:32 · Trailer full 9:10", "", "joined", "false"]);
+  hd.drawTimelineMarks(lm, tlFull, 1400, 7.6, true);
+  check("harvest deck panels: the room's words as a mark: after its end when there's room",
+    [q(lm, '.hd-mark[data-mark="full"] b'), q(lm, ".hd-room-bar b"), /** @type {HTMLElement} */ (lm.querySelector(".hd-room-bar")).dataset.flip],
+    ["Full 5:32", "Trailer full 9:10", "false"]);
+  hd.drawTimelineMarks(lm, tlFull, 560, 7.6);
+  check("harvest deck panels: without barMark (Experimental) the room's words stay the bar's",
+    [q(lm, '.hd-mark[data-mark="full"] b'), q(lm, ".hd-room-bar b")], ["Full 5:32", "Trailer full 9:10"]);
+}
 check("harvest deck panels: the timeline unloading: Empty, then Lane end", hdMarks(hd.timelineOf({ call: undefined, callPassed: false,
   inReach: true, laneEnd: 180, edge: undefined, full: undefined, band: undefined, empty: 80, room: { seconds: 80, label: "After this tank" } }))[0],
   [["empty", "Empty 1:20", "green"], ["laneEnd", "Lane end 3:00", "ink"]]);

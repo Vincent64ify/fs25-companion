@@ -46,6 +46,19 @@ local function tryStatic(t, name, ...)
     return result
 end
 
+-- the way a tool's fold runs to unfolded, 1 or -1, else nil: Foldable's
+-- turnOnFoldDirection (FS22's Foldable.lua; live, 0.25.1: 1 on the FD250).
+-- A mower unfolds at foldMoveDirection -1 (spikes 0.0.5, 0.0.6); the
+-- CH7.70 and the FD250 unfolded at 1 (live, 0.25.0)
+function Api.unfoldDirection(object)
+    local spec = type(object) == "table" and object.spec_foldable or nil
+    local direction = type(spec) == "table" and spec.turnOnFoldDirection or nil
+    if direction == 1 or direction == -1 then
+        return direction
+    end
+    return nil
+end
+
 -- specs/0017: the game speed the player set (×), or nil. missionInfo's
 -- timeScale (FS22's script docs; unverified), else the effective one the
 -- game's own Lua uses (BaleManager, VehicleSystem: gameSource.zip)

@@ -74,12 +74,19 @@ function VehicleState.implement(object)
     return out
 end
 
+-- the foldMoveDirection (and the way the fold's time goes) that folds: 1
+-- on a mower (spikes 0.0.5, 0.0.6: 1 folding, -1 unfolding, 0 still), -1
+-- on a tool whose fold runs the other way (the CH7.70 and the FD250, live
+-- 0.25.0: Api.unfoldDirection)
+function VehicleState.foldingDirection(object)
+    return Api.unfoldDirection(object) == 1 and -1 or 1
+end
+
 -- an object that folds (a tool, or a combine itself): sets unfolded,
 -- foldMoving and, while it moves, foldDirection ("folding", "unfolding") on
 -- out and returns true; false when it doesn't fold. getIsUnfolded turns
 -- false as soon as a fold starts (live, 0.12.1), so only the direction says
--- which way it goes (foldMoveDirection, spikes 0.0.5 and 0.0.6: 1 folding,
--- -1 unfolding, 0 still)
+-- which way it goes (foldMoveDirection, by VehicleState.foldingDirection)
 function VehicleState.fold(object, out)
     local foldable = object.spec_foldable
     if foldable == nil or (type(foldable.foldingParts) == "table" and next(foldable.foldingParts) == nil) then
@@ -92,7 +99,7 @@ function VehicleState.fold(object, out)
     out.foldMoving = foldMoving(object, foldable)
     local direction = foldable.foldMoveDirection
     if out.foldMoving and type(direction) == "number" and direction ~= 0 then
-        out.foldDirection = direction > 0 and "folding" or "unfolding"
+        out.foldDirection = direction == VehicleState.foldingDirection(object) and "folding" or "unfolding"
     end
     return true
 end

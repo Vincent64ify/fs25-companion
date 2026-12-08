@@ -2560,6 +2560,18 @@ test("cab C2: the selected implement, its fold, AI and hitch", function()
     implement.getIsAnimationPlaying = nil
     implement.spec_foldable.foldAnimTime = 0.5
     eq(Cab.collect({}).implement.foldMoving, true, "moving by the fold's time")
+    -- which way: foldMoveDirection 1 folds a mower (spikes 0.0.5, 0.0.6);
+    -- a tool whose fold runs the other way (turnOnFoldDirection 1: the
+    -- CH7.70 and the FD250, live 0.25.0) folds at -1
+    implement.spec_foldable.foldMoveDirection = 1
+    eq(Cab.collect({}).implement.foldDirection, "folding")
+    implement.spec_foldable.turnOnFoldDirection = 1
+    eq(Cab.collect({}).implement.foldDirection, "unfolding", "the other way: 1 unfolds")
+    implement.spec_foldable.foldMoveDirection = -1
+    eq(Cab.collect({}).implement.foldDirection, "folding", "the other way: -1 folds")
+    implement.spec_foldable.foldMoveDirection = 0
+    implement.spec_foldable.turnOnFoldDirection = nil
+    Cab.collect({})
     -- the tractor itself selected: the implement controls show the first
     -- attached implement; only the rig's selection changes
     vehicle.getSelectedVehicle = function(self) return self end
@@ -3747,6 +3759,40 @@ test("commands, checked: ok once the tools moved, else which didn't and why", fu
     eq(pressed(), "")
     rear.spec_foldable.foldMoveDirection = 0
     root.onKey = nil
+    pressed()
+    -- a fold that runs the other way (turnOnFoldDirection 1; live 0.25.0:
+    -- the CH7.70 unfolded at foldMoveDirection 1, getIsUnfolded true only
+    -- at the end, 5 s later, and the ack said Nothing moved)
+    eq(run("tool.fold", 1, 996).ok, true)
+    rear.spec_foldable.turnOnFoldDirection = 1
+    rear.onKey = function(name)
+        if name == "IMPLEMENT_EXTRA2" then
+            rear.spec_foldable.foldMoveDirection = 1
+        end
+    end
+    eq(rear:getIsUnfolded(), false)
+    ack = run("tool.fold", 0, 996)
+    eq(ack.ok, true, "unfolding the other way: " .. tostring(ack.reason))
+    eq(rear:getIsUnfolded(), false, "still reads folded")
+    pressed()
+    eq(run("tool.fold", 0, 996).already, true, "unfolding the other way: on its way")
+    eq(pressed(), "")
+    rear.spec_foldable.foldMoveDirection = -1
+    eq(run("tool.fold", 1, 996).already, true, "folding the other way: on its way")
+    eq(pressed(), "")
+    -- by the fold's time: it falls while folding the other way
+    rear.spec_foldable.foldMoveDirection = 0
+    rear.spec_foldable.foldAnimTime = 0.2
+    rear.onKey = function(name)
+        if name == "IMPLEMENT_EXTRA2" then
+            rear.spec_foldable.foldAnimTime = 0.5
+        end
+    end
+    eq(run("tool.fold", 0, 996).ok, true, "unfolding the other way: its time grows")
+    rear.spec_foldable.foldAnimTime = nil
+    rear.spec_foldable.turnOnFoldDirection = nil
+    rear.onKey = nil
+    run("tool.fold", 0, 996)
     pressed()
     -- Fold all: the front one is lowered on its joint, raised first, then
     -- the game's key folds both

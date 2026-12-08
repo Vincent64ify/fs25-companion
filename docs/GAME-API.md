@@ -833,6 +833,38 @@ Series 200.
   with triticale) like a vehicle's own, and the unload stopped there,
   `maxReached` true, leaving in the combine what the limit predicted.
 
+## A combine's header (mod 0.25.0, live-checked 2026-12-08)
+
+Spec 0001 revision 4, on Solek field 124: a New Holland CH7.70 with a
+SuperFlex 25FT on a Nardi N40BX header trailer, and a CR11 with an FD250
+FlexDraper Gold Edition on its own transport wheels.
+
+- **A header trailer:** the Nardi N40BX hitched behind the combine
+  couples by the joint type `trailer`, not `cutterTrailer`; its shop
+  category is `CUTTERTRAILERS` (type `dynamicMountAttacherTrailer`).
+- **The header on it:** `spec_dynamicMountAttacher.dynamicMountedObjects`
+  holds the SuperFlex (the controlled vehicle's `carried`), as it does
+  pallets.
+- **A header on its own wheels:** the FD250 hitched behind couples by the
+  joint `trailer`, side rear, its category still `CUTTERS` ("Grain
+  Headers"), `can` `[fold, detach]`. On the front its joint is `cutter`.
+- **Detaching them:** `isDetachAllowed` lets the header trailer and the
+  header on its wheels go (`implement.detach`, setter); `ATTACH` hooks
+  the trailer again. While the FD250 folds: "Detach while folding is not
+  allowed!".
+- **A fold that runs the other way:** on the CH7.70 (the combine's own
+  fold) and the FD250, `spec_foldable.foldMoveDirection` is -1 while
+  folding and 1 while unfolding, the mowers' the other way round.
+  `getIsUnfolded` turns false when a fold starts and true only when an
+  unfold ends (about 5 s on the CH7.70).
+- **Which way a fold runs to unfolded** (mod 0.25.1, checked again the
+  same day): `spec_foldable.turnOnFoldDirection` is 1 on the FD250
+  (`Api.unfoldDirection`): with it, its fold to working answered ok and
+  the cab said "unfolding", its fold to transport "folding", on both
+  themes. A mower has none or -1. A header's working position is the
+  game's unfolded (wheels tucked away), its transport position folded:
+  the CR11 says "You first need to unfold the tool (header)!" until then.
+
 ## Not verified yet
 
 Read by the mod behind `mod/src/Api.lua`'s guards, but not recorded above

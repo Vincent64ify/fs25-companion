@@ -1,7 +1,7 @@
 # 0001: Harvester screen
 
-Status: built (revision 4, the page redrawn: A · Three cards; live check open); live-checked (revision 2, mod 0.8.4, 2026-10-25; revision 3, the field panel, 2026-11-08)
-Mod: 0.8.4 (revision 4: no change) · Started: 2026-10-25 · Design: [THEMES.md, Harvester screen](../docs/THEMES.md#harvester-page),
+Status: live-checked (revision 4, the page redrawn: A · Three cards, mod 0.25.1, 2026-12-08; revision 2, mod 0.8.4, 2026-10-25; revision 3, the field panel, 2026-11-08)
+Mod: 0.8.4 (revision 4: 0.25.1, the fold's direction) · Started: 2026-10-25 · Design: [THEMES.md, Harvester screen](../docs/THEMES.md#harvester-page),
 canvas [FS25 Companion: Harvester screen](https://claude.ai/artifact/7arT5R4WwC9qJTTi3i99aL);
 revision 4: board [Harvester (New Holland style): five directions](https://claude.ai/artifact/7rbtzcL8mQcSA9mzxRrRCm), direction A
 
@@ -135,9 +135,10 @@ mass). Night has no yellow (spec 0013): lit tiles use the night's `--on`.
   - Full, an ink diamond in a shaded band (the last minute's rates);
   - Empty, a green diamond, while unloading;
   - the trailer's room as a green stretch of the axis from Now, ending in
-    a green bar with "Trailer full 9:24" over the axis after it (turned
-    back before it when it doesn't fit; past 12 min, an arrow at the
-    end); while unloading, to Empty, with "After this tank · room for
+    a green bar with "Trailer full 9:24" over the axis, its words taking
+    their turn with the marks' (after it, turned back before it, else
+    joined after the label before: "Full 5:32 · Trailer full 9:10"; past
+    12 min, an arrow at the end); while unloading, to Empty, with "After this tank · room for
     0.2 more" under the ticks ("Trailer full first" when it won't fit);
   - none in reach: a dashed orange box from Now to Full, "No trailer ≤
     300 m", then orange hatching "Tank full · harvest stops";
@@ -236,11 +237,12 @@ today. Protocol v1 unchanged, no mod change planned.
 
 | Name | Where from | State |
 |---|---|---|
-| attacher joint type name `cutterTrailer` | AttacherJoints.jointTypeNameToInt | verified as a name (GAME-API.md, Vehicle screen); **unverified** that a header trailer couples by it |
-| `spec_dynamicMountAttacher.dynamicMountedObjects` holds the header on its trailer | DynamicMountAttacher.lua | **unverified** (verified for pallets: GAME-API.md, Vehicle screen) |
-| how a header on its own wheels couples behind (joint, category) | AttacherJoints, the header's XML | **unverified** |
+| attacher joint type name `cutterTrailer` | AttacherJoints.jointTypeNameToInt | verified as a name (GAME-API.md, Vehicle screen); the Nardi N40BX header trailer does **not** couple by it (joint `trailer`): found by its category `CUTTERTRAILERS` (GAME-API.md, A combine's header, 2026-12-08) |
+| `spec_dynamicMountAttacher.dynamicMountedObjects` holds the header on its trailer | DynamicMountAttacher.lua | verified (GAME-API.md, A combine's header) |
+| how a header on its own wheels couples behind (joint, category) | AttacherJoints, the header's XML | verified: joint `trailer`, side rear, category `CUTTERS` (GAME-API.md, A combine's header) |
+| which way a fold runs to unfolded, `spec_foldable.turnOnFoldDirection` (mod 0.25.1) | Foldable.lua (FS22) | verified on the FD250 (GAME-API.md, A combine's header) |
 | the combine's own fold (`spec_foldable`, `IMPLEMENT_EXTRA2`) | Foldable.lua | verified (GAME-API.md, A combine folds itself) |
-| `isDetachAllowed` on the towed tool | Attachable.lua | verified for tools (GAME-API.md, spec 0012); **unverified** for a header trailer |
+| `isDetachAllowed` on the towed tool | Attachable.lua | verified for tools (GAME-API.md, spec 0012) and for a header trailer and a header on its wheels (A combine's header) |
 | the harvest topic, pipe target, trailers in reach | spec 0023 | verified (GAME-API.md) |
 
 ### Commands
@@ -291,16 +293,19 @@ Automated (written before the code):
 Live check (Solek; a combine with a header, a header trailer and a
 header with its own transport wheels, bought for the check, and a trailer
 to unload into):
-- [ ] Harvesting, then unloading on the move into a trailer alongside:
-  a quick look that the page reads as Experimental does with the same
-  data (its parts were live-checked with spec 0023).
-- [ ] The header on its trailer: the Harvester page, "on its trailer" in
+- [x] Harvesting, then unloading into a trailer: a quick look that the
+  page reads as Experimental does with the same data (its parts were
+  live-checked with spec 0023). Unloaded standing beside the trailer.
+- [x] The header on its trailer: the Harvester page, "on its trailer" in
   the rig line, Header "On trailer".
-- [ ] Fold unfolds and folds the combine with the header on its trailer,
-  on both themes (Experimental's FOLD key).
-- [ ] Detach unhooks the header trailer, on both themes (Experimental's
+- [x] Fold unfolds and folds the combine with the header on its trailer,
+  on both themes (Experimental's FOLD key). On 0.25.0 both moved it both
+  ways, but each unfold answered Failed ("Nothing moved"); on 0.25.1
+  checked with the FD250 on the CR11's front, a fold seen running the
+  same other way: every press ok.
+- [x] Detach unhooks the header trailer, on both themes (Experimental's
   DETACH key); Attach hooks it again.
-- [ ] A header on its own wheels: "transport", Detach unhooks it.
+- [x] A header on its own wheels: "transport", Detach unhooks it.
 
 ### Decisions
 
@@ -753,3 +758,32 @@ header and a trailer, with and without Precision Farming):
   parts, live-checked with spec 0023, so harvesting and unloading are one
   quick look; Experimental's keys fold into the Fold and Detach boxes.
   What stays is the towed header, whose game names are unverified.
+- 2026-12-08: live check by Vincent on mod 0.25.0 (Solek, field 124: a
+  CH7.70 with a SuperFlex 25FT on a Nardi N40BX, then a CR11 with an
+  FD250 on its own wheels; a Krampe HALFPIPE to unload into). Four boxes
+  ticked; the unload was done standing (the trailer alongside needs a
+  second driver; the page reads the same either way). Two findings,
+  fixed:
+  - **Fold's unfold said Failed** though the combine unfolded: the
+    CH7.70's and the FD250's folds run the other way (foldMoveDirection 1
+    unfolding), and getIsUnfolded only turns true at the end, past the
+    check's 1 s. Mod 0.25.1 reads which way a fold runs to unfolded
+    (`Api.unfoldDirection`, Foldable's `turnOnFoldDirection`, unverified)
+    for the check, the cab's "folding"/"unfolding" and "already there"
+    (spec 0003's checked answers, spec 0008's states). 2 new Lua checks.
+  - **"Full 5:32" and "Trailer full 9:10" overlapped** on New Holland's
+    timeline (tablet and pane): the room's words now take their turn with
+    the marks' in `drawTimelineMarks` (`barMark`), joined after Full when
+    neither side has room. Experimental unchanged. 3 new checks in
+    `web/test.html` (583, all green); seen at 1158 × 676 with the field
+    124 scene drawn into the page.
+  The header trailer couples by joint `trailer`, not `cutterTrailer`: its
+  category found it (the build's fallback). Live check open: Fold on
+  0.25.1.
+- 2026-12-08: Fold checked again by Vincent on mod 0.25.1, with the
+  CR11 and the FD250 on its front (the CH7.70's rig was put away; the
+  FD250's fold runs the same other way): two presses on each theme, to
+  working and back to transport, every one ok, the cab's "unfolding" and
+  "folding" the game's way. The game calls a header's working position
+  unfolded (wheels tucked away) and its transport position folded;
+  Vincent keeps the tile's Unfolded / Folded. Live check closed.
