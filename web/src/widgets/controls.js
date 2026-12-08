@@ -25,6 +25,7 @@ import { cabOf, controlledVehicle, cruiseOf, entryModel, foldingText, harvestRig
 import { sendCommand } from "../connection.js";
 import { speedToKmh, speedUnit, speedValue, unitsOf } from "../data/units.js";
 import { h } from "../ui/dom.js";
+import { icon } from "../ui/icons.js";
 
 /** @typedef {import("../store.js").Store} Store */
 /** @typedef {import("../ui/control.js").ControlState} ControlState */
@@ -189,6 +190,60 @@ export function nextLightStage(/** @type {any} */ v, /** @type {any} */ cab) {
   const l = lightsFrom(v, cab);
   if (l && Number.isInteger(l.stages) && Number.isInteger(l.stage)) return { value: (l.stage + 1) % (l.stages + 1) };
   return { value: l?.on ? 0 : 1 };
+}
+
+/**
+ * spec 0001 revision 5: a combine page's two folds, the combine's own and
+ * its header's (on the front, or towed on its own wheels), when both fold;
+ * else undefined (one fold: the fold key's, as before).
+ * @param {any} v @param {any} cab
+ * @returns {{combine: any, header: any}|undefined}
+ */
+export function harvestFolds(v, cab) {
+  if (!cab || !cab.inVehicle) return undefined;
+  const r = harvestRig(cab, v);
+  const header = r.header || (r.where === "transport" ? r.towed : undefined);
+  return r.head?.foldable === true && header?.foldable === true ? { combine: r.head, header } : undefined;
+}
+
+/** the Fold switch's tap: the side asked for, shown until the game selects it or 1.5 s */
+const foldAsked = { id: /** @type {number|undefined} */ (undefined), until: 0 };
+
+/**
+ * The tool the harvester pages' Fold acts on: with two folds the one the
+ * game has selected (the switch mirrors it, Vincent 2026-12-08), the side
+ * just tapped while the game selects it, else (the trailer selected, say)
+ * the fold key's tool; with one fold the fold key's, as the column's Fold.
+ * @param {any} v @param {any} cab
+ */
+export function harvestFoldTool(v, cab) {
+  const two = harvestFolds(v, cab);
+  if (!two) return toolFor("fold")(v, cab);
+  const selected = selectedInRig(cab)?.id;
+  if (foldAsked.id !== undefined && (selected === foldAsked.id || Date.now() > foldAsked.until)) foldAsked.id = undefined;
+  const id = foldAsked.id ?? selected;
+  if (id === two.combine.id) return two.combine;
+  if (id === two.header.id) return two.header;
+  return keyTool(cab, "fold")?.id === two.combine.id ? two.combine : two.header;
+}
+
+/**
+ * The switch's tap: select that side's tool in game (implement.select),
+ * pressed at once; back on the game's selection if the game refuses.
+ * @param {any} v @param {any} cab @param {"combine"|"header"} side @param {Send} send
+ * @param {() => void} redraw
+ */
+export async function pickHarvestFold(v, cab, side, send, redraw) {
+  const two = harvestFolds(v, cab);
+  if (!two || foldAsked.id === undefined && selectedInRig(cab)?.id === two[side].id) return;
+  const id = two[side].id;
+  foldAsked.id = id;
+  foldAsked.until = Date.now() + 1500;
+  redraw();
+  const result = await send("implement.select", id);
+  if (!result.ok && foldAsked.id === id) foldAsked.id = undefined;
+  redraw();
+  if (result.ok) setTimeout(redraw, 1600);
 }
 
 /** the rig id of the tool an implement key acts on, else the selected one */
@@ -395,6 +450,20 @@ export const CONTROLS = {
     if (i?.foldMoving) return { label: foldingText(i) };
     return { label: i?.unfolded ? "Fold" : "Unfold" };
   } },
+  // spec 0001 revision 5: the harvester pages' Fold, on the switch's pick
+  harvestFold: { label: "Unfold", icon: "fold", action: "tool.fold", progressive: true, read: (v, cab) => {
+    const i = harvestFoldTool(v, cab);
+    return i && i.foldable ? i.unfolded === true : undefined;
+  }, moving: (v, cab) => harvestFoldTool(v, cab)?.foldMoving === true,
+  send: (v, cab) => {
+    const i = harvestFoldTool(v, cab);
+    return { value: i?.unfolded ? 1 : 0, tool: i?.id ?? toolIdFor("fold", cab) };
+  },
+  labels: (v, cab) => {
+    const i = harvestFoldTool(v, cab);
+    if (i?.foldMoving) return { label: foldingText(i) };
+    return { label: i?.unfolded ? "Fold" : "Unfold" };
+  } },
   // Attach (specs/0003, specs/0016): the attach key (Q), faded until the
   // game has something in reach (its own Attach prompt is up), then it
   // attaches that; pending until what's attached changes, "Failed" if
@@ -493,6 +562,7 @@ function harvestDetachTarget(v, cab) {
  * @property {(v: any, cab: any) => string|undefined} [title] why it's faded
  *   (the game's words)
  * @property {boolean} [keepValue] its state while faded too, not "–"
+ * @property {boolean} [pick] Fold's switch between the combine's fold and the header's, two wide with both (spec 0001 revision 5)
  */
 
 /** Where the combine's header is towed, as the Header tile says it. @param {any} v @param {any} cab */
@@ -527,16 +597,19 @@ export const TILES = {
     words: (v, cab) => (toolFor("lower")(v, cab)?.lowered ? "Lowered" : "Raised"),
     inert: headerTowed },
   // the fold key's tool: the header's, or the combine's own (ladder, tank
-  // extensions), with or without a header on the front
-  fold: { control: "fold", caption: "Fold", lit: false, shown: (v, cab) => toolFor("fold")(v, cab)?.foldable === true,
+  // extensions), with or without a header on the front; with both folding,
+  // two wide with a switch (spec 0001 revision 5)
+  fold: { control: "harvestFold", caption: "Fold", lit: false, shown: (v, cab) => harvestFoldTool(v, cab)?.foldable === true,
     state: (v, cab) => {
-      const i = toolFor("fold")(v, cab);
+      const i = harvestFoldTool(v, cab);
       return i?.foldMoving ? foldingText(i) : i?.unfolded ? "Unfolded" : "Folded";
     },
     note: (v, cab) => {
+      if (harvestFolds(v, cab)) return undefined;
       const t = keyTool(cab, "fold");
       return t ? `on ${entryModel(t, v)}` : undefined;
-    } },
+    },
+    pick: true },
   // spec 0001 revision 4: what goes, "Trailer" for the header trailer
   detach: { control: "harvestDetach", caption: "Detach", lit: false, keepValue: true,
     shown: (v, cab) => !!harvestDetachTarget(v, cab),
@@ -604,16 +677,24 @@ export function controlTiles(ids, store, send = sendCommand, look = {}) {
     // the note under the caption (not on keys with words only)
     const note = tile.note && !look.words ? h("small", { className: "control-note" }) : undefined;
     if (note) ui.el.querySelector(".control-label")?.after(note);
-    return { tile, def, ui, note, press };
+    // spec 0001 revision 5: Fold's switch, a sibling of the tile's button
+    // drawn over its left part (a button can't hold buttons)
+    const pick = tile.pick ? foldSwitch(store, send, () => update()) : undefined;
+    const box = pick ? h("div", { className: "control-pick" }, ui.el, pick.el) : ui.el;
+    return { tile, def, ui, note, press, pick, box };
   });
-  const el = h("div", { className: "control-tiles" }, ...items.map((i) => i.ui.el));
+  const el = h("div", { className: "control-tiles" }, ...items.map((i) => i.box));
 
   const update = () => {
     const v = controlledVehicle(store);
     const cab = cabOf(store);
     let shown = 0;
-    for (const { tile, def, ui, note, press } of items) {
+    for (const { tile, def, ui, note, press, pick, box } of items) {
       ui.el.hidden = tile.shown ? !tile.shown(v, cab) : false;
+      if (pick && box !== ui.el) {
+        box.hidden = ui.el.hidden;
+        pick.update(v, cab);
+      }
       if (!ui.el.hidden) shown += 1;
       // a state that isn't a button now: no read, no tap
       const inert = tile.inert?.(v, cab);
@@ -642,6 +723,46 @@ export function controlTiles(ids, store, send = sendCommand, look = {}) {
   store.subscribe("vehicles", update);
   store.subscribe("cab", update);
   return el;
+}
+
+/**
+ * Fold's switch (spec 0001 revision 5): the combine's icon and the header's,
+ * each model's full name its label; shown with two folds, the game's
+ * selection pressed; a tap selects that side's tool in game.
+ * @param {Store} store @param {Send} send @param {() => void} redraw
+ */
+function foldSwitch(store, send, redraw) {
+  /** @param {"combine"|"header"} side @param {string} name */
+  const side = (side, name) => {
+    const b = /** @type {HTMLButtonElement} */ (h("button", { className: "control-pick-side" }, icon(name)));
+    b.type = "button";
+    b.dataset.side = side;
+    b.addEventListener("click", () => {
+      pickHarvestFold(controlledVehicle(store), cabOf(store), side, send, redraw);
+    });
+    return b;
+  };
+  const combine = side("combine", "harvester");
+  const header = side("header", "hitchDown");
+  const el = h("span", { className: "control-pick-switch" }, combine, header);
+  el.setAttribute("role", "group");
+  el.setAttribute("aria-label", "Fold which");
+  return {
+    el,
+    /** @param {any} v @param {any} cab */
+    update(v, cab) {
+      const two = harvestFolds(v, cab);
+      const box = /** @type {HTMLElement} */ (el.parentElement);
+      el.hidden = !two;
+      if (box) box.dataset.wide = String(!!two);
+      if (!two) return;
+      const picked = harvestFoldTool(v, cab)?.id;
+      for (const [b, e, word] of /** @type {[HTMLButtonElement, any, string][]} */ ([[combine, two.combine, "Combine"], [header, two.header, "Header"]])) {
+        b.setAttribute("aria-label", `${word}: ${entryModel(e, v)}`);
+        b.setAttribute("aria-pressed", String(e.id === picked));
+      }
+    },
+  };
 }
 
 /**

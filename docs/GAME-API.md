@@ -27,6 +27,8 @@ Contents:
   [the course's lanes](#the-course-mod-0220-live-checked-2026-11-23) and
   [its settings](#the-settings-mod-0230-live-checked-2026-11-25)
 - [A combine's trailers and pipe](#a-combines-trailers-and-pipe-mod-0240-live-checked-2026-11-30)
+- [A combine's header](#a-combines-header-mod-0250-live-checked-2026-12-08):
+  on its trailer or its own wheels, the folds
 - [Not verified yet](#not-verified-yet)
 
 ---
@@ -864,6 +866,16 @@ FlexDraper Gold Edition on its own transport wheels.
   themes. A mower has none or -1. A header's working position is the
   game's unfolded (wheels tucked away), its transport position folded:
   the CR11 says "You first need to unfold the tool (header)!" until then.
+- **Two folds, the combine's and its header's** (spec 0001 revision 5,
+  live-checked 2026-12-08, no mod change): with the FD250 on the front of
+  the CR11, `keys.fold` is the selected one's (the FD250's while it's
+  selected). `implement.select` (setter) selects either one; G moves the
+  selection the same way. `tool.fold` with the CR11's id presses
+  `IMPLEMENT_EXTRA2` on the combine: its fold (ladder, tank extensions)
+  runs about 8 s, the FD250 stays as it is, the selection stays where it
+  was. The CR11's fold runs the usual way ("unfolding" ends with
+  `unfolded` true). With the engine off the game refuses either fold:
+  "Please start the engine first!".
 
 ## Not verified yet
 

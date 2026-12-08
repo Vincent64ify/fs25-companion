@@ -1,8 +1,9 @@
 # 0001: Harvester screen
 
-Status: live-checked (revision 4, the page redrawn: A · Three cards, mod 0.25.1, 2026-12-08; revision 2, mod 0.8.4, 2026-10-25; revision 3, the field panel, 2026-11-08)
+Status: live-checked (revision 5, Fold with a switch inside, 2026-12-08; revision 4, the page redrawn: A · Three cards, mod 0.25.1, 2026-12-08; revision 2, mod 0.8.4, 2026-10-25; revision 3, the field panel, 2026-11-08)
 Mod: 0.8.4 (revision 4: 0.25.1, the fold's direction) · Started: 2026-10-25 · Design: [THEMES.md, Harvester screen](../docs/THEMES.md#harvester-page),
 canvas [FS25 Companion: Harvester screen](https://claude.ai/artifact/7arT5R4WwC9qJTTi3i99aL);
+revision 5: board [Harvester: combine fold and header fold, three ways](https://claude.ai/artifact/CGLi15pAmTkhVT92bU7aTm), B;
 revision 4: board [Harvester (New Holland style): five directions](https://claude.ai/artifact/7rbtzcL8mQcSA9mzxRrRCm), direction A
 
 ## Goal
@@ -14,6 +15,131 @@ header. The combine's and the header's states are also their buttons, so
 one tap on what you read changes it. It's the Vehicle tab's other page, not
 a fourth tab. Combines first; forage, beet, potato and cotton harvesters
 come later, once their keys are seen in game.
+
+## Revision 5: Fold with a switch inside
+
+Approved by Vincent on 2026-12-08, with icons in the switch; both open
+questions answered the same day. Picked by Vincent from the board
+[Harvester: combine fold and header fold, three ways](https://claude.ai/artifact/CGLi15pAmTkhVT92bU7aTm)
+(private, on claude.ai): **B · One Fold, a switch inside**. When built,
+this section is the Fold tile; revision 4 stays the rest of the page.
+
+**Why.** Fold follows the game's fold key (revision 4). With a header that
+folds on the front, the game gives that key to the header (`keys.fold`
+the FD250's id, live 2026-12-08), so the page could fold the header but
+never the combine itself: its ladder and tank extensions, which it must
+unfold to thresh (Vincent, 2026-12-08). The CR11 is in the rig, foldable
+and selectable all the while.
+
+### The Fold tile
+
+- **With two folds** (the combine folds itself and its header folds, on
+  the front or towed on its own wheels): the Fold tile takes two tracks
+  of the row (the others share the rest: about 118 px each and Fold 246
+  at 1158 × 676). On its left, a two-way switch in a `line` well: two
+  icons, not names (models run long: "FD250 FlexDraper® Gold Edition";
+  Vincent, 2026-12-08): the combine's kind icon (`harvester`, as on the
+  rig strip) and the Header tile's (`hitchDown`), each segment 52 × 52
+  (at least 44 either way), the model's full name its `aria-label`, the
+  picked one ringed like "where you are" (`sel-tint`, 2 px `select` ring,
+  `sel-ink`). On its right, the caption FOLD and the picked one's state
+  (Unfolded / Folded / Folding…, 18 px).
+- **The switch** mirrors the game's selection (Vincent, 2026-12-08): it
+  is on the combine or the header, whichever the game has selected, and
+  moves when G selects the other. A tap on a side selects that tool in
+  game (`implement.select`, verified: spec 0010); the side shows pressed
+  at once, then as the game has it (back if the game refuses, or after
+  1.5 s without it). A tap on the selected side sends nothing. With
+  neither selected (the header's trailer, say), it's on the fold key's
+  tool. The tile shows and acts on the switch's tool.
+- **A tap on the tile** (outside the switch) folds or unfolds the picked
+  one: `tool.fold` with its id, as today. Pending, Failed and the game's
+  reason as today.
+- **With one fold** (a header that doesn't fold, like the SuperFlex, or
+  none): today's single Fold tile, unchanged, with no switch. Without
+  any fold, no Fold tile.
+- The words stay the game's: a header's working position is Unfolded,
+  its transport position Folded (Vincent, 2026-12-08).
+
+### Data contract
+
+Nothing new from the mod or the companion: `cab.rig[]` already sends each
+entry's `foldable`, `unfolded`, `foldMoving` and `foldDirection`, and
+`cab.keys.fold`. Protocol v1 unchanged.
+
+| Name | Where from | State |
+|---|---|---|
+| a combine's own fold with a folding header on the front (`IMPLEMENT_EXTRA2` once the combine is selected) | Foldable.lua, the selection | verified (GAME-API.md, A combine's header: two folds) |
+| `tool.fold` with a tool's id: select it, press, put the selection back | spec 0003 revision 2 | verified, for the combine itself too (GAME-API.md) |
+| `implement.select` for the combine or its header | spec 0010 | verified (GAME-API.md, C3; two folds) |
+
+### Commands
+
+None new. The switch's tap is `implement.select` with the tool's id.
+The combine's fold is `tool.fold` with the combine's id: the
+mod selects it, waits for its fold key, presses it and selects the tool
+that was selected before. With the combine selected the game's
+X folds it (open question 2); if the key never came, the mod would answer
+"not available now" and the tile say Failed.
+
+### Plan
+
+1. `controls.js` (as built): `harvestFolds` (both folds, or none),
+   `harvestFoldTool` (the game's selection, the side just tapped while
+   the game selects it, else the fold key's tool) and `pickHarvestFold`
+   (sends `implement.select`); a
+   `harvestFold` control for the pages' Fold; `TILES.fold` with `pick`,
+   no note with two folds. `controlTiles` puts the switch beside the
+   tile's button in a `.control-pick` box (a button can't hold buttons),
+   drawn over its left part; the box spans two tracks with
+   `data-wide="true"`.
+2. `themes/newholland/theme.css`: the switch, the wide tile, Day and
+   Night.
+3. Experimental: its FOLD key the same, two wide, the switch drawn in
+   its machine-key look (`themes/experimental/theme.css`). Its two icons
+   are the one exception to the theme's words only: model names don't
+   fit in the switch.
+
+### Acceptance, revision 5
+
+Automated (`web/test.html`):
+- [x] A CR11 with a folding FD250 on the front: the Fold tile is wide,
+  with the switch (the harvester and header icons, the models as their
+  labels); on the game's selection;
+  its state that one's.
+- [x] A tap on CR11 sends `implement.select` with its id, pressed at
+  once; once the game has the combine selected the state is its own and
+  Fold sends `tool.fold` with the combine's id. The same for FD250. A tap
+  on the selected side sends nothing; a select the game refuses puts the
+  switch back.
+- [x] G in game moves the switch; with neither selected, the fold key's
+  tool.
+- [x] A SuperFlex (doesn't fold) on the front: today's Fold tile, no
+  switch; no Fold tile without a fold.
+- [x] In the browser pane: 1158 × 676 and 1180 × 820, Day and Night,
+  nothing overflows, the segments 52 tall. Seen on the live game (the
+  CR11 with the FD250 on, New Holland style); Experimental's key only in
+  `web/test.html`, not looked at in the pane.
+
+Live check (Solek, the CR11 with the FD250 on the front):
+- [x] Switch on CR11: the game selects the CR11; Fold folds and unfolds
+  the combine, the FD250 staying as it was, the CR11 still selected.
+  G in game to the FD250: the switch follows.
+- [x] Switch on FD250: Fold takes the header to transport and back.
+- [x] Experimental: the same with its FOLD key's switch.
+- [x] Unhook the FD250: the switch goes, Fold is the combine's alone.
+
+### Open questions
+
+1. ~~**Experimental's FOLD key:** the same switch in its key (the key two
+   wide, its machine-key look), or its FOLD stays the fold key's tool?~~
+   The same switch (Vincent, 2026-12-08): its FOLD key two wide, the two
+   icons in its machine-key look.
+2. ~~**If the game keeps the fold key on the header** even with the
+   combine selected: the combine's side of the switch fades, or a mod
+   change?~~ It doesn't: with the FD250 on the front, the CR11 selected
+   with G, X folds the combine (Vincent, 2026-12-08). `tool.fold` with the
+   combine's id does the same, by keys; the live check confirms it.
 
 ## Revision 4: the page redrawn, A · Three cards
 
@@ -787,3 +913,28 @@ header and a trailer, with and without Precision Farming):
   "folding" the game's way. The game calls a header's working position
   unfolded (wheels tucked away) and its transport position folded;
   Vincent keeps the tile's Unfolded / Folded. Live check closed.
+- 2026-12-08: revision 5 drafted, approved (B from the board; icons in
+  the switch, not models: Vincent, as names run long) and built. With two
+  folds the Fold tile is two wide with the combine's icon and the
+  header's; the pick starts on the fold key's tool and holds while the
+  rig stays. Experimental's FOLD key the same. A header on its own wheels
+  behind a combine that folds is two folds too: Fold there now has the
+  switch and no note. 4 new checks in `web/test.html` (587, all green;
+  the keys' "no icons" check counts the keys' own); pytest 227. Seen on
+  the live game at 1158 × 676 and 1180 × 820, Day and Night: with seven
+  tracks Thresher's caption shortens to "THRES…". Live check open.
+  Vincent saw Experimental's switch as two empty squares: the theme's
+  `#app .icon { display: none }` hid its icons. Shown there now, the
+  theme's one exception, with a check that they show (588, all
+  green); seen on the live game, Day and Night.
+- 2026-12-08: the switch now mirrors the game's selection: Vincent found
+  a pick didn't select the tool in game. A tap sends `implement.select`;
+  G in game moves the switch; no pick kept on the page. 589 checks, all
+  green.
+- 2026-12-08: revision 5 live-checked on Solek (the CR11 with the FD250
+  on the front), both themes: a side's tap selects it in game, G moves
+  the switch; Fold folds and unfolds the CR11 (about 8 s) with the FD250
+  unmoved and the CR11 still selected, and the FD250 to transport and
+  back; unhooked, the switch went. With the engine off a fold is refused
+  ("Please start the engine first!"), as the game's key. Live check
+  closed.

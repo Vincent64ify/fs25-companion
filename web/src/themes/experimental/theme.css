@@ -596,6 +596,18 @@ button.day-clock[aria-expanded="true"]::before { box-shadow: inset 0 -5px 0 var(
 /* the machine's keys, 6 across (Detach the sixth, revision 4) */
 .hd-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; min-height: 0; }
 .hd-keys .control-label { font-size: 19px; letter-spacing: 0.06em; }
+/* spec 0001 revision 5: FOLD two wide with two folds, its switch at its left */
+.control-pick { display: contents; }
+.control-pick[hidden] { display: none; }
+.control-pick[data-wide="true"] { display: grid; position: relative; grid-column: span 2; min-width: 0; }
+.control-pick[data-wide="true"] > .control { padding-left: 132px; }
+.control-pick-switch { position: absolute; left: 8px; top: 8px; bottom: 8px; z-index: 1; display: flex; gap: 4px; }
+.control-pick-switch[hidden] { display: none; }
+.control-pick-side { width: 56px; min-height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--x-rule);
+  background: var(--x-tape); color: var(--x-muted); cursor: pointer; }
+/* the one icon in the chrome: the fold switch's, as models don't fit (spec 0001 revision 5) */
+#app .control-pick-side .icon { display: block; width: 26px; height: 26px; }
+.control-pick-side[aria-pressed="true"] { color: var(--x-cyan); box-shadow: inset 0 0 0 2px var(--x-cyan); }
 
 /* --- Settings, the game speed, the Install help --------------------------------------------- */
 

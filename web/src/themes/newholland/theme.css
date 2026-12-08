@@ -2001,6 +2001,20 @@ button.day-clock[aria-expanded="true"] .day-clock-when { color: inherit; opacity
 .control-tiles[data-short="true"] .control-tile .icon { width: 22px; height: 22px; }
 /* the page's row: what the rig has, sharing the width */
 .harv-tiles { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); min-height: 0; }
+/* spec 0001 revision 5: with two folds Fold is two wide, its switch (the
+   combine's icon, the header's) over the tile's left part */
+.control-pick { display: contents; }
+.control-pick[hidden] { display: none; }
+.control-pick[data-wide="true"] { display: grid; position: relative; grid-column: span 2; min-width: 0; }
+.control-pick[data-wide="true"] > .control.control-tile { padding-left: 138px; }
+.control-pick[data-wide="true"] .control-tile .control-value { font-size: 18px; }
+.control-pick-switch { position: absolute; left: 10px; top: 10px; bottom: 10px; z-index: 1; display: flex; gap: 4px; padding: 4px;
+  border-radius: 12px; background: var(--line); }
+.control-pick-switch[hidden] { display: none; }
+.control-pick-side { width: 52px; min-height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px;
+  background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.control-pick-side .icon { width: 24px; height: 24px; }
+.control-pick-side[aria-pressed="true"] { background: var(--sel-tint); color: var(--sel-ink); box-shadow: inset 0 0 0 2px var(--select); }
 
 /* a shared tab's menu (Vehicle: Tractor or Harvester), over the tab */
 .tab-menu {

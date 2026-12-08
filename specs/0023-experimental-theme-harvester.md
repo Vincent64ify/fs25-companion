@@ -96,7 +96,9 @@ like any theme.
     harvesting with no trailer under it, the header raised while the
     thresher is on and the combine moves.
   - **No lamps or icons.** A key that can't act now reads "–" and dims,
-    as in New Holland style.
+    as in New Holland style. One exception: FOLD's switch between the
+    combine and its header shows their two icons, as model names don't
+    fit (spec 0001 revision 5, 2026-12-08).
   - **Size:** at least 44 px.
 
 ### The chrome

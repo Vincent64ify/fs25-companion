@@ -5485,7 +5485,7 @@ const hdKeyWords = () => [...hdDeck.querySelectorAll(".hd-keys .control:not([hid
   [k.querySelector(".control-label")?.textContent, k.querySelector(".control-value")?.textContent]);
 // spec 0001 revision 4: a sixth key, DETACH, naming what goes; no notes on keys with words only
 check("harvest deck panels: the machine's keys in words, none wrong while harvesting with the pipe in",
-  [hdKeyWords(), hdWrong(), hdDeck.querySelectorAll(".hd-keys .icon").length, hdDeck.querySelectorAll(".hd-keys .control-note:not(:empty)").length],
+  [hdKeyWords(), hdWrong(), hdDeck.querySelectorAll(".hd-keys .control .icon").length, hdDeck.querySelectorAll(".hd-keys .control-note:not(:empty)").length],
   [[["Thresher", "On"], ["Header", "Lowered"], ["Pipe", "In"], ["Fold", "Unfolded"], ["Detach", "Cutter 9"]],
     ["false", "false", "false", "false", "false", "false"], 0, 0]);
 hdStore.set("cab", hdCab({ steering: hdSteer, pipeOut: true }));
@@ -5611,8 +5611,9 @@ check("revision 4: the header on its trailer: Header 'On trailer', not a button;
 const wheelT = harvTileStore(towVehicles("transport"), towCab("transport"));
 const wheelShown = tileWords(wheelT.el);
 tapTile(wheelT.el, "detach");
-check("revision 4: the header on its own wheels: Header 'Transport'; Detach the header", [wheelShown, wheelT.sent],
-  [["thresher:On:on::", "header:Transport:unavailable:true:", "pipe:In:off::", "fold:Folded:off::on Big Combine",
+check("revision 4: the header on its own wheels: Header 'Transport'; Detach the header (revision 5: two folds, Fold with its switch, no note)",
+  [wheelShown, wheelT.sent],
+  [["thresher:On:on::", "header:Transport:unavailable:true:", "pipe:In:off::", "fold:Folded:off::",
     "detach:Cutter 9:off::Unhook from Big Combine"], [["implement.detach", 21, undefined]]]);
 const frontT = harvTileStore(harvVehicles(), harvCab());
 const frontShown = tileWords(frontT.el);
@@ -5626,6 +5627,110 @@ check("revision 4: the header on the front: Fold on it; Detach unhooks it; faded
   frontShown, frontT.sent, refusedTile.dataset.state, refusedTile.title, refusedT.sent],
   [["thresher:On:on::", "header:Down:on::", "pipe:In:off::", "fold:Unfolded:off::on Cutter 9", "detach:Cutter 9:off::Unhook from Big Combine"],
     [["implement.detach", 21, undefined]], "unavailable", "Raise it first", []]);
+// revision 5: with two folds (the combine's own and a header's) Fold is two
+// wide with a switch: the combine's icon or the header's, the model in its label
+const twoCab = (/** @type {any} */ o = {}) => {
+  const c = harvCab();
+  c.rig[0] = { ...c.rig[0], foldable: true, unfolded: o.combineUnfolded ?? true, foldMoving: false };
+  if (o.headerId) c.rig[1] = { ...c.rig[1], id: o.headerId };
+  if (o.keyFold) c.keys = { ...c.keys, fold: o.keyFold };
+  // the game's selection: the header (as harvCab), the combine or neither
+  if (o.selected) {
+    c.rig[0] = { ...c.rig[0], selected: o.selected === "combine" };
+    c.rig[1] = { ...c.rig[1], selected: o.selected === "header" };
+  }
+  return c;
+};
+const pickOf = (/** @type {Element} */ el) => {
+  const box = /** @type {HTMLElement} */ (el.querySelector('[data-tile="fold"]')?.parentElement);
+  const sw = box.querySelector(".control-pick-switch");
+  const hidden = sw ? /** @type {HTMLElement} */ (sw).hidden : null;
+  return [box.dataset.wide, hidden, hidden !== false ? []
+    : [...box.querySelectorAll(".control-pick-switch button")].map((b) => `${b.getAttribute("aria-label")}:${b.getAttribute("aria-pressed")}`),
+    q(box, '[data-tile="fold"] .control-value'), q(box, '[data-tile="fold"] .control-note') ?? ""];
+};
+const pickSide = (/** @type {Element} */ el, /** @type {number} */ i) =>
+  /** @type {HTMLElement} */ (el.querySelectorAll(".control-pick-switch button")[i]).click();
+// the switch mirrors the game's selection (Vincent, 2026-12-08): a side's tap
+// selects that tool in game; Fold acts on the selected one
+const twoT = harvTileStore(harvVehicles(), twoCab({ combineUnfolded: false }));
+const twoFirst = pickOf(twoT.el);
+pickSide(twoT.el, 0);
+const twoAsked = pickOf(twoT.el)[2];
+await tick();
+twoT.s.set("cab", twoCab({ combineUnfolded: false, selected: "combine" }));
+const twoCombine = pickOf(twoT.el);
+tapTile(twoT.el, "fold");
+await tick();
+pickSide(twoT.el, 0);
+await tick();
+pickSide(twoT.el, 1);
+await tick();
+twoT.s.set("cab", twoCab({ combineUnfolded: false }));
+const twoHeader = pickOf(twoT.el);
+tapTile(twoT.el, "fold");
+check("revision 5: two folds: Fold two wide with the switch on the game's selection (the header); a side's tap selects it "
+  + "in game (pressed at once), Fold then the combine's; a tap on the selected side sends nothing", [twoFirst, twoAsked, twoCombine,
+  twoHeader, twoT.sent],
+  [["true", false, ["Combine: Big Combine:false", "Header: Cutter 9:true"], "Unfolded", ""],
+    ["Combine: Big Combine:true", "Header: Cutter 9:false"],
+    ["true", false, ["Combine: Big Combine:true", "Header: Cutter 9:false"], "Folded", ""],
+    ["true", false, ["Combine: Big Combine:false", "Header: Cutter 9:true"], "Unfolded", ""],
+    [["implement.select", 20, undefined], ["tool.fold", 0, 20], ["implement.select", 21, undefined], ["tool.fold", 1, 21]]]);
+const holdT = harvTileStore(harvVehicles(), twoCab({ headerId: 41 }));
+holdT.s.set("cab", twoCab({ headerId: 41, selected: "combine" }));
+const holdG = pickOf(holdT.el)[2];
+holdT.s.set("cab", twoCab({ headerId: 41, selected: "none", keyFold: 20 }));
+const holdNoneCombine = pickOf(holdT.el)[2];
+holdT.s.set("cab", twoCab({ headerId: 41, selected: "none" }));
+const holdNoneHeader = pickOf(holdT.el)[2];
+check("revision 5: G in game moves the switch; with neither selected (the trailer, say) it's on the fold key's tool",
+  [holdG, holdNoneCombine, holdNoneHeader],
+  [["Combine: Big Combine:true", "Header: Cutter 9:false"], ["Combine: Big Combine:true", "Header: Cutter 9:false"],
+    ["Combine: Big Combine:false", "Header: Cutter 9:true"]]);
+{
+  const s = createStore();
+  const el = controlTiles(HARV_TILES, s, async () => ({ ok: false, error: "not selectable" }));
+  s.set("vehicles", harvVehicles());
+  s.set("cab", twoCab({ headerId: 45 }));
+  pickSide(el, 0);
+  await tick();
+  check("revision 5: a select the game refuses: the switch back on the game's selection", pickOf(el)[2],
+    ["Combine: Big Combine:false", "Header: Cutter 9:true"]);
+}
+check("revision 5: one fold (the header only, or the combine only with the header on its trailer): no switch, the note as before",
+  [pickOf(frontT.el), pickOf(towT.el)],
+  [["false", true, [], "Unfolded", "on Cutter 9"], ["false", true, [], "Folded", "on Big Combine"]]);
+{
+  const s = createStore();
+  const el = controlTiles(HARV_TILES, s, async () => ({ ok: true }), { words: true });
+  s.set("vehicles", harvVehicles());
+  s.set("cab", twoCab({ headerId: 44 }));
+  check("revision 5: Experimental's keys (words only): the same switch, its two icons",
+    [pickOf(el).slice(0, 3), el.querySelectorAll(".control-pick-switch svg").length],
+    [["true", false, ["Combine: Big Combine:false", "Header: Cutter 9:true"]], 2]);
+  // the theme hides every icon (words only): the switch's are the one exception
+  // (Vincent saw two empty squares, 2026-12-08)
+  const xf = document.createElement("iframe");
+  xf.style.cssText = "position: absolute; left: -12000px; top: 0; width: 1158px; height: 676px; border: 0";
+  document.body.append(xf);
+  const xd = /** @type {Document} */ (xf.contentDocument);
+  xd.open();
+  xd.write(`<!doctype html><html lang="en" data-theme="experimental" data-palette="night"><head><meta charset="utf-8">
+<base href="${location.href}"><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="src/themes/experimental/theme.css"></head><body><div id="app"><div class="hd-keys"></div></div></body></html>`);
+  xd.close();
+  await new Promise((res) => xf.contentWindow?.addEventListener("load", res, { once: true }));
+  xd.querySelector(".hd-keys")?.append(xd.adoptNode(el));
+  const shown = (/** @type {Element} */ e) => /** @type {Window} */ (xf.contentWindow).getComputedStyle(e).display !== "none";
+  const pickIcons = [...el.querySelectorAll(".control-pick-side .icon")];
+  const sideIcon = pickIcons[0];
+  check("revision 5: Experimental's switch shows its two icons (the theme's one exception), 26 px",
+    [pickIcons.map(shown), Math.round(sideIcon?.getBoundingClientRect().width || 0),
+      [...el.querySelectorAll(".icon")].filter((i) => !i.closest(".control-pick-side")).some(shown)],
+    [[true, true], 26, false]);
+  xf.remove();
+}
 check("revision 4: the readout's speed: the header's limit only while it's on the front", [
   hd.harvestSpeed(frontT.s).textContent, hd.harvestSpeed(towT.s).textContent, hd.harvestSpeed(frontT.s, /** @type {any} */ ({ variant: "readout" })).textContent,
   hd.harvestSpeed(frontT.s, /** @type {any} */ ({ variant: "readout" })).className],
