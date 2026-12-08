@@ -291,15 +291,15 @@ Automated (written before the code):
 Live check (Solek; a combine with a header, a header trailer and a
 header with its own transport wheels, bought for the check, and a trailer
 to unload into):
-- [ ] Harvesting with a trailer alongside: the band, tank, map, trailer
-  card and timeline read as on Experimental.
-- [ ] Unloading on the move: Unloading in the band, "This tank" on the
-  line, Fits, Empty on the timeline.
+- [ ] Harvesting, then unloading on the move into a trailer alongside:
+  a quick look that the page reads as Experimental does with the same
+  data (its parts were live-checked with spec 0023).
 - [ ] The header on its trailer: the Harvester page, "on its trailer" in
   the rig line, Header "On trailer".
-- [ ] Fold unfolds and folds the combine with the header on its trailer.
-- [ ] Detach unhooks the header trailer; Attach hooks it again.
-- [ ] Experimental: the same with its keys.
+- [ ] Fold unfolds and folds the combine with the header on its trailer,
+  on both themes (Experimental's FOLD key).
+- [ ] Detach unhooks the header trailer, on both themes (Experimental's
+  DETACH key); Attach hooks it again.
 - [ ] A header on its own wheels: "transport", Detach unhooks it.
 
 ### Decisions
@@ -748,3 +748,8 @@ header and a trailer, with and without Precision Farming):
   went (unused). pytest (227, golden unchanged) and `web/test.html` (579)
   pass; the page checked at 1158 × 676 and 1180 × 820, Day and Night,
   with a combine fed into it. No mod change. Live check open.
+- 2026-12-08: live check trimmed from seven boxes to five (Vincent). The
+  band, tank, map, trailer card and timeline are Experimental's shared
+  parts, live-checked with spec 0023, so harvesting and unloading are one
+  quick look; Experimental's keys fold into the Fold and Detach boxes.
+  What stays is the towed header, whose game names are unverified.

@@ -1141,8 +1141,9 @@ Vincent to run):
 - [x] **The RoGator, spraying a field of yours or a contract's:** the
   trail follows at the boom's width (narrower with sections off), "This
   run" climbs, and the card's Area moves; turned off, neither moves.
-- [ ] **A tractor with a trailed sprayer:** the trail is as before, one
-  tool's, not two. (Not run on 2026-11-17; `web/test.html` covers it.)
+- **A tractor with a trailed sprayer:** the trail is as before, one
+  tool's, not two. Closed without a run (2026-12-08, Vincent):
+  `web/test.html` covers it and the code hasn't changed since.
 
 ## Decisions
 
@@ -1421,3 +1422,5 @@ page's memory; off a field the panel shows the map around the rig.
 - 2026-11-17: live check by Vincent on mod 0.20.2 (Solek): "I did test
   with RoGator, it worked!" The RoGator box ticked; the trailed sprayer
   wasn't run again.
+- 2026-12-08: the trailed sprayer's live check closed without a run
+  (Vincent): `web/test.html` covers it. No open boxes left.
